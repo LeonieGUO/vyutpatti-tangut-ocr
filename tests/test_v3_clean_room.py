@@ -17,7 +17,7 @@ if str(SRC_DIR) not in sys.path:
 from vyutpatti_tangut_ocr.glyph_v3 import normalize_ink_96
 from vyutpatti_tangut_ocr.layout_v3 import detect_orientation, segment_page_lines, to_clean_ink
 from vyutpatti_tangut_ocr.line_v3 import prepare_line_64
-from vyutpatti_tangut_ocr.vlm_tier2 import VyutpattiVLMTier2
+from vyutpatti_tangut_ocr.vlm_tier2 import DEFAULT_DOCVLM_MODEL, PAGE_PROMPTS, VyutpattiDocVLMv3, VyutpattiVLMTier2
 
 
 class TestV3CleanRoom(unittest.TestCase):
@@ -64,6 +64,10 @@ class TestV3CleanRoom(unittest.TestCase):
 
     def test_vlm_tier2_lazy_import_guard(self):
         self.assertTrue(callable(VyutpattiVLMTier2))
+        self.assertTrue(callable(VyutpattiDocVLMv3))
+        self.assertEqual(DEFAULT_DOCVLM_MODEL, "XiajieGuo/vyutpatti-tangut-docvlm-7b-v3")
+        for key in ("auto", "cass4", "dharani3", "monograph", "dictionary", "vertical"):
+            self.assertIn(key, PAGE_PROMPTS)
         try:
             import torch  # noqa: F401
         except ImportError:
