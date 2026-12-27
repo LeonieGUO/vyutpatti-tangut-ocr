@@ -223,6 +223,74 @@ class VyutpattiVLMTier2:
         )
         return markdown_to_tex(md, layout=mode, standalone=standalone, config=config)
 
+    @staticmethod
+    def build_hybrid_tangut_prompt(base_prompt: str, cpu_page_result: dict) -> str:
+        """
+        Build a Hybrid OCR-guided DocVLM prompt by injecting exact Unicode Tangut drafts
+        extracted by the pure-CPU specialist engine (`Line + Glyph + BiLM`).
+        """
+        tg_lines = []
+        for idx, ln in enumerate(cpu_page_result.get("lines", []), 1):
+            txt = (ln.get("text") or "").strip()
+            if not txt:
+                continue
+            has_tg = any((0x17000 <= ord(c) <= 0x187FF) or (0x18D00 <= ord(c) <= 0x18D7F) for c in txt)
+            if has_tg:
+                tg_lines.append(f"[L{idx}] {txt}")
+        if not tg_lines:
+            return base_prompt
+        anchor_block = "\n".join(tg_lines[:40])
+        return (
+            f"{base_prompt}\n\n"
+            "Verified pure-CPU specialist Tangut OCR line drafts (prefer these exact Unicode Tangut "
+            "codepoints wherever visually consistent with the image; you remain responsible for "
+            "exact layout structure, CASS/dhāraṇī alignment, IPA diacritics/tones, Sofronov rhyme codes, "
+            "Sanskrit IAST, and Han/English text):\n"
+            f"{anchor_block}"
+        )
+
+    def read_page_hybrid_markdown(
+        self,
+        image: np.ndarray | Image.Image,
+        cpu_engine,
+        *,
+        mode: str = "auto",
+        max_new_tokens: int = 896,
+    ) -> str:
+        """
+        Hybrid Whole-Page OCR: runs pure-CPU specialist Tangut cascade (`Line + Glyph + BiLM`)
+        to anchor exact 6,176-char Unicode Tangut glyphs, then runs `DocVLM-7B` for layout,
+        interlinear table structure, IPA/IAST diacritics, and Han/English prose.
+        """
+        pil_img = image if isinstance(image, Image.Image) else Image.fromarray(image).convert("RGB")
+        gray = np.array(pil_img.convert("L"), dtype=np.uint8)
+        is_vert = True if mode == "vertical" else (False if mode in ("cass4", "dharani3", "monograph", "dictionary") else None)
+        cpu_res = cpu_engine.read_page(gray, vertical=is_vert, use_cascade=True)
+        base_prompt = PAGE_PROMPTS.get(mode, PAGE_PROMPTS["auto"])
+        hybrid_prompt = self.build_hybrid_tangut_prompt(base_prompt, cpu_res)
+        return self.read_page_markdown(
+            pil_img,
+            mode=mode,
+            custom_prompt=hybrid_prompt,
+            max_new_tokens=max_new_tokens,
+        )
+
+    def read_page_hybrid_tex(
+        self,
+        image: np.ndarray | Image.Image,
+        cpu_engine,
+        *,
+        mode: str = "auto",
+        max_new_tokens: int = 896,
+        standalone: bool = True,
+        config: Optional["TeXConfig"] = None,
+    ) -> str:
+        """Hybrid Whole-Page OCR directly to compilable layout-preserving XeLaTeX (`.tex`)."""
+        from .tex_exporter import markdown_to_tex
+
+        md = self.read_page_hybrid_markdown(image, cpu_engine, mode=mode, max_new_tokens=max_new_tokens)
+        return markdown_to_tex(md, layout=mode, standalone=standalone, config=config)
+
 
 class VyutpattiDocVLMv3(VyutpattiVLMTier2):
     """Convenience wrapper defaulting to flagship whole-page `XiajieGuo/vyutpatti-tangut-docvlm-7b-v3`."""

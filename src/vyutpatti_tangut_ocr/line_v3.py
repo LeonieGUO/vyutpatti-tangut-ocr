@@ -37,25 +37,42 @@ def prepare_line_64_with_meta(
     vertical: bool = False,
     img_h: int = 64,
     max_w: int = 1024,
+    robust_ink: bool = False,
+    vertical_mode: str = "rot90",
 ) -> Tuple[Optional[np.ndarray], Optional[Dict[str, float]]]:
     """
-    Normalize a line or column crop into height=64 float32 ink [0, 1] (rotating vertical
-    90 deg CCW internally for CTC), and also return coordinate mapping metadata so CTC
-    frame indices map directly back onto the original unrotated reading axis (`y` for
-    vertical columns, `x` for horizontal lines).
+    Normalize a line or column crop into height=`img_h` float32 ink [0, 1], and return
+    coordinate mapping metadata so CTC frame indices map directly back onto the original
+    unrotated reading axis (`y` for vertical columns, `x` for horizontal lines).
     """
     if gray_or_ink.dtype == np.uint8:
-        bg = float(np.percentile(gray_or_ink, 90))
-        if bg < 60.0:
-            bg = 255.0
-        ink = np.clip((bg - gray_or_ink.astype(np.float32)) / max(bg, 1.0), 0.0, 1.0)
-        ink[ink < 0.14] = 0.0
+        g = gray_or_ink.astype(np.float32)
+        p90 = float(np.percentile(g, 90))
+        if robust_ink and (p90 < 215.0 or float(np.percentile(g, 50)) < 195.0):
+            # Local paper background estimation for aged/yellowed woodblock & manuscript scans
+            h0, w0 = g.shape
+            sig = max(12.0, min(h0, w0) * 0.35)
+            bg = cv2.GaussianBlur(g, (0, 0), sig)
+            bg = np.maximum(bg, max(p90 * 0.78, 55.0))
+            diff = np.clip(bg - g, 0.0, 255.0)
+            ink = diff / np.maximum(bg, 55.0)
+            ink[ink < 0.12] = 0.0
+            if np.any(ink > 0.12):
+                p98 = float(np.percentile(ink[ink > 0.12], 98))
+                ink = np.clip(ink / max(p98, 0.32), 0.0, 1.0)
+        else:
+            bg = p90 if p90 >= 60.0 else 255.0
+            ink = np.clip((bg - g) / max(bg, 1.0), 0.0, 1.0)
+            ink[ink < 0.14] = 0.0
     else:
         ink = np.clip(gray_or_ink.astype(np.float32), 0.0, 1.0)
 
     axis_len = int(ink.shape[0] if vertical else ink.shape[1])
     if vertical:
-        ink = np.rot90(ink, k=1)
+        if vertical_mode == "transpose":
+            ink = ink.T.copy()
+        else:
+            ink = np.rot90(ink, k=1)
 
     ys, xs = np.nonzero(ink > 0.14)
     if len(ys) < 6:
@@ -70,7 +87,7 @@ def prepare_line_64_with_meta(
     cw_pad = int(crop.shape[1])
 
     nw = max(16, min(max_w, int(round(cw_pad * (img_h / float(crop.shape[0]))))))
-    # Round width to multiple of 16 for clean stride-4 CNN alignment
+    # Round width to multiple of 16 for clean stride-4/8 CNN alignment
     nw = ((nw + 15) // 16) * 16
     out = cv2.resize(crop, (nw, img_h), interpolation=cv2.INTER_AREA if crop.shape[0] > img_h else cv2.INTER_CUBIC)
     meta = {
@@ -84,9 +101,24 @@ def prepare_line_64_with_meta(
     return np.clip(out, 0.0, 1.0).astype(np.float32), meta
 
 
-def prepare_line_64(gray_or_ink: np.ndarray, *, vertical: bool = False, img_h: int = 64, max_w: int = 1024) -> Optional[np.ndarray]:
-    """Normalize a line or column crop into height=64 float32 ink [0, 1] (rotating vertical 90 deg CCW)."""
-    arr, _ = prepare_line_64_with_meta(gray_or_ink, vertical=vertical, img_h=img_h, max_w=max_w)
+def prepare_line_64(
+    gray_or_ink: np.ndarray,
+    *,
+    vertical: bool = False,
+    img_h: int = 64,
+    max_w: int = 1024,
+    robust_ink: bool = False,
+    vertical_mode: str = "rot90",
+) -> Optional[np.ndarray]:
+    """Normalize a line or column crop into height=`img_h` float32 ink [0, 1]."""
+    arr, _ = prepare_line_64_with_meta(
+        gray_or_ink,
+        vertical=vertical,
+        img_h=img_h,
+        max_w=max_w,
+        robust_ink=robust_ink,
+        vertical_mode=vertical_mode,
+    )
     return arr
 
 
@@ -242,21 +274,32 @@ def _refine_char_pixel_spans(
 class VyutpattiLineV3:
     """Clean-room unified multi-script CTC line recognizer (CPU ONNX)."""
 
-    def __init__(self, model_dir: Path, threads: int = 4) -> None:
-        meta_path = model_dir / "vyutpatti_line_v3.json"
+    def __init__(self, model_dir: Path, threads: int = 4, meta_filename: Optional[str] = None) -> None:
+        if meta_filename is not None:
+            meta_path = model_dir / meta_filename
+        else:
+            meta_path = model_dir / "vyutpatti_line_v3.json"
+            if not meta_path.exists():
+                for cand in ("vyutpatti_line_hist_v4.json", "vyutpatti_line_v4.json"):
+                    if (model_dir / cand).exists():
+                        meta_path = model_dir / cand
+                        break
         if not meta_path.exists():
-            raise FileNotFoundError(f"Missing Line-v3 metadata: {meta_path}")
+            raise FileNotFoundError(f"Missing Line metadata: {meta_path}")
         self.meta = json.loads(meta_path.read_text(encoding="utf-8"))
         self.charset: List[str] = self.meta["charset"]
         self.c2i: Dict[str, int] = {c: i for i, c in enumerate(self.charset)}
         self.img_h: int = int(self.meta.get("imgHeight", 64))
+        self.max_w: int = int(self.meta.get("maxWidth", 1024))
+        self.robust_ink: bool = bool(self.meta.get("robustInk", False))
+        self.vertical_mode: str = str(self.meta.get("verticalMode", "rot90"))
 
         onnx_name = self.meta.get("onnxFile", "vyutpatti_line_v3_int8.onnx")
         onnx_path = model_dir / onnx_name
         if not onnx_path.exists():
             onnx_path = model_dir / "vyutpatti_line_v3.onnx"
         if not onnx_path.exists():
-            raise FileNotFoundError(f"Missing Line-v3 ONNX weights under {model_dir}")
+            raise FileNotFoundError(f"Missing Line ONNX weights under {model_dir}")
 
         so = ort.SessionOptions()
         so.intra_op_num_threads = threads
@@ -288,7 +331,14 @@ class VyutpattiLineV3:
         top_k: int = 8,
         beam_size: int = 12,
     ) -> List[Tuple[str, float]]:
-        x = prepare_line_64(gray_or_ink, vertical=vertical, img_h=self.img_h)
+        x = prepare_line_64(
+            gray_or_ink,
+            vertical=vertical,
+            img_h=self.img_h,
+            max_w=self.max_w,
+            robust_ink=self.robust_ink,
+            vertical_mode=self.vertical_mode,
+        )
         if x is None:
             return []
         idx, prob = self.sess.run(None, {"image": x[None, None]})
@@ -323,15 +373,24 @@ class VyutpattiLineV3:
         script: str = "auto",
         vertical: bool = False,
         beam_size: int = 12,
+        char_top_k: int = 12,
     ) -> Dict:
         """
-        Recognize a line/column and also return mean per-character CTC confidence and
+        Recognize a line/column and also return mean per-character CTC confidence,
         valley-refined upright pixel spans `[(p0, p1), ...]` along the original unrotated
-        reading axis (`y` for vertical columns, `x` for horizontal lines).
+        reading axis (`y` for vertical columns, `x` for horizontal lines), and per-character
+        Top-K visual CTC candidate distributions for downstream Glyph + BiLM cascade decoding.
         """
-        x, meta = prepare_line_64_with_meta(gray_or_ink, vertical=vertical, img_h=self.img_h)
+        x, meta = prepare_line_64_with_meta(
+            gray_or_ink,
+            vertical=vertical,
+            img_h=self.img_h,
+            max_w=self.max_w,
+            robust_ink=self.robust_ink,
+            vertical_mode=self.vertical_mode,
+        )
         if x is None or meta is None:
-            return {"text": "", "score": 0.0, "char_spans": [], "char_probs": []}
+            return {"text": "", "score": 0.0, "char_spans": [], "char_probs": [], "char_topk": []}
         idx, prob = self.sess.run(None, {"image": x[None, None]})
         allowed = {
             "auto": self.all_ids,
@@ -343,16 +402,42 @@ class VyutpattiLineV3:
         }.get(script, self.all_ids)
         raw = constrained_ctc_beam(idx, prob, self.charset, allowed, beam_size=beam_size, top_k=2)
         if not raw or not raw[0][0]:
-            return {"text": "", "score": 0.0, "char_spans": [], "char_probs": []}
+            return {"text": "", "score": 0.0, "char_spans": [], "char_probs": [], "char_topk": []}
 
         text = raw[0][0]
         token_ids = [self.c2i.get(ch, 0) for ch in text]
         frame_spans, mean_p = _ctc_viterbi_char_frames(idx, prob, token_ids)
-        T = int(idx.shape[1] if idx.ndim == 3 else idx.shape[0])
+        idx2 = idx[0] if idx.ndim == 3 else idx
+        prob2 = prob[0] if prob.ndim == 3 else prob
+        T = int(idx2.shape[0])
         char_spans = _refine_char_pixel_spans(gray_or_ink, frame_spans, T, meta, vertical=vertical)
+
+        # Aggregate per-character Top-K visual CTC candidates across each character's frame span
+        char_topk: List[List[Tuple[str, float]]] = []
+        for k, (t0, t1, pk) in enumerate(frame_spans):
+            ch_top1 = text[k]
+            agg: Dict[str, float] = {ch_top1: max(float(pk), 1e-4)}
+            lo = max(0, t0)
+            hi = min(T - 1, t1)
+            for t in range(lo, hi + 1):
+                for j in range(idx2.shape[1]):
+                    cid = int(idx2[t, j])
+                    if cid == 0 or cid not in allowed or cid >= len(self.charset):
+                        continue
+                    ch = self.charset[cid]
+                    if not ch:
+                        continue
+                    p = float(prob2[t, j])
+                    if p > agg.get(ch, 0.0):
+                        agg[ch] = p
+            items = sorted(agg.items(), key=lambda kv: -kv[1])[:char_top_k]
+            tot = sum(p for _, p in items) or 1.0
+            char_topk.append([(c, round(p / tot, 6)) for c, p in items])
+
         return {
             "text": text,
             "score": round(float(mean_p), 4),
             "char_spans": char_spans,
             "char_probs": [round(float(p), 4) for _, _, p in frame_spans],
+            "char_topk": char_topk,
         }
