@@ -33,6 +33,9 @@ def main() -> None:
     patterns = []
     if args.only in ("all", "core"):
         patterns.extend([
+            "bilm_v4/vyutpatti_bilm_v4_int8.onnx",
+            "bilm_v4/vyutpatti_ngram_v4.npz",
+            "bilm_v4/vyutpatti_bilm_v4.json",
             "bilm_v3/vyutpatti_bilm_v3_int8.onnx",
             "bilm_v3/vyutpatti_ngram_v3.npz",
             "bilm_v3/vyutpatti_bilm_v3.json",
@@ -40,6 +43,8 @@ def main() -> None:
             "glyph_v3/vyutpatti_glyph_v3.json",
             "line_v3/vyutpatti_line_v3_int8.onnx",
             "line_v3/vyutpatti_line_v3.json",
+            "line_hist_v4/vyutpatti_line_hist_v4_int8.onnx",
+            "line_hist_v4/vyutpatti_line_hist_v4.json",
         ])
     if args.only in ("all", "table"):
         patterns.extend([
@@ -52,7 +57,7 @@ def main() -> None:
         local_dir=str(args.ocr_home),
         allow_patterns=patterns,
     )
-    print(f"Downloaded Vyutpatti-Tangut-OCR v3.0 weights -> {out}")
+    print(f"Downloaded Vyutpatti-Tangut-OCR v4.0 weights -> {out}")
 
 
 if __name__ == "__main__":

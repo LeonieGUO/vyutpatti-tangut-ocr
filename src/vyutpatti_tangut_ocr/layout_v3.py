@@ -47,6 +47,62 @@ def detect_orientation(ink: np.ndarray) -> bool:
     return (v_var * (1.0 + v_valleys)) > (h_var * (1.0 + h_valleys) * 1.15)
 
 
+def estimate_page_skew_angle(ink: np.ndarray, vertical: bool, max_angle: float = 6.0) -> float:
+    """
+    Estimate slight scan skew angle (degrees, positive = CCW rotation to straighten)
+    by maximizing projection-profile sharpness along the column/line gutter axis.
+    """
+    H, W = ink.shape
+    scale = min(1.0, 560.0 / float(max(H, W, 1)))
+    small = cv2.resize(ink, (max(32, int(round(W * scale))), max(32, int(round(H * scale)))), interpolation=cv2.INTER_AREA)
+    bw = (small > 0.22).astype(np.float32)
+    sh, sw = bw.shape
+    center = (sw / 2.0, sh / 2.0)
+
+    def _score(ang: float) -> float:
+        if abs(ang) < 1e-4:
+            rot = bw
+        else:
+            M = cv2.getRotationMatrix2D(center, ang, 1.0)
+            rot = cv2.warpAffine(bw, M, (sw, sh), flags=cv2.INTER_LINEAR, borderValue=0.0)
+        prof = rot.mean(axis=0) if vertical else rot.mean(axis=1)
+        return float(np.var(prof))
+
+    base_score = _score(0.0)
+    best_ang, best_sc = 0.0, base_score
+    # Coarse sweep (-max_angle .. +max_angle step 0.6 deg)
+    ang = -max_angle
+    while ang <= max_angle + 1e-6:
+        sc = _score(ang)
+        if sc > best_sc:
+            best_sc, best_ang = sc, ang
+        ang += 0.6
+
+    # Only refine & apply if skew improves projection sharpness meaningfully (>= 5% variance gain)
+    if best_sc < base_score * 1.05 or abs(best_ang) < 0.45:
+        return 0.0
+
+    # Fine sweep around best_ang (+/- 0.6 deg step 0.15 deg)
+    lo, hi = max(-max_angle, best_ang - 0.6), min(max_angle, best_ang + 0.6)
+    a = lo
+    while a <= hi + 1e-6:
+        sc = _score(a)
+        if sc > best_sc:
+            best_sc, best_ang = sc, a
+        a += 0.15
+    return round(float(best_ang), 2) if abs(best_ang) >= 0.45 else 0.0
+
+
+def deskew_page_gray(gray: np.ndarray, angle: float) -> np.ndarray:
+    """Rotate a grayscale page image by `angle` degrees, filling borders with paper median."""
+    if abs(angle) < 0.1:
+        return gray
+    H, W = gray.shape[:2]
+    bg = int(round(float(np.percentile(gray, 90))))
+    M = cv2.getRotationMatrix2D((W / 2.0, H / 2.0), angle, 1.0)
+    return cv2.warpAffine(gray, M, (W, H), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_CONSTANT, borderValue=bg)
+
+
 def _trim_vertical_column_frame_rules(sub_bw: np.ndarray, y0: int, y1: int) -> Tuple[int, int]:
     """
     Trim flat horizontal woodblock frame rules or paper-edge bars from the very top/bottom
@@ -118,16 +174,24 @@ def segment_page_lines(
     *,
     vertical: Optional[bool] = None,
     min_band: int = 12,
+    auto_deskew: bool = True,
 ) -> Dict:
     """
     Segment a page into ordered text lines (top-to-bottom) or vertical columns
-    (right-to-left) using clean-room projection & connected-component grouping.
+    (right-to-left) using clean-room auto-deskew + projection & connected-component grouping.
 
-    Returns dict: {"vertical": bool, "boxes": List[Tuple[x0, y0, x1, y1]]}
+    Returns dict: {"vertical": bool, "boxes": List[Tuple[x0, y0, x1, y1]], "deskew_angle": float, "gray": np.ndarray}
     """
     H, W = gray.shape
     ink = to_clean_ink(gray)
     is_vert = detect_orientation(ink) if vertical is None else bool(vertical)
+    skew_angle = 0.0
+    work_gray = gray
+    if auto_deskew and min(H, W) >= 120:
+        skew_angle = estimate_page_skew_angle(ink, vertical=is_vert)
+        if abs(skew_angle) >= 0.45:
+            work_gray = deskew_page_gray(gray, skew_angle)
+            ink = to_clean_ink(work_gray)
     bw = (ink > 0.22).astype(np.uint8)
 
     # Suppress ONLY thin page border / ruling lines (width <= 6px for vertical rules, height <= 6px for horizontal)
@@ -245,7 +309,7 @@ def segment_page_lines(
             boxes.append((x0, y0, x1, y1))
         # Classical Tangut vertical reading order: RIGHT-TO-LEFT!
         boxes.sort(key=lambda b: -b[0])
-        return {"vertical": True, "boxes": boxes}
+        return {"vertical": True, "boxes": boxes, "deskew_angle": skew_angle, "gray": work_gray}
     else:
         h_cand = cv2.morphologyEx(bw * 255, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (max(80, W // 3), 1)))
         n_cc, lbl, st, _ = cv2.connectedComponentsWithStats(h_cand, connectivity=8)
@@ -277,4 +341,4 @@ def segment_page_lines(
             if x1 - x0 >= min_band:
                 boxes.append((x0, y0, x1, y1))
         boxes.sort(key=lambda b: b[1])
-        return {"vertical": False, "boxes": boxes}
+        return {"vertical": False, "boxes": boxes, "deskew_angle": skew_angle, "gray": work_gray}

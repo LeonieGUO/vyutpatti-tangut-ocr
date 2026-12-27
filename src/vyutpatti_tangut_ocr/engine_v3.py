@@ -23,7 +23,7 @@ import cv2
 import numpy as np
 
 from .bilm_v3 import VyutpattiBiLMV3
-from .glyph_v3 import VyutpattiGlyphV3
+from .glyph_v3 import VyutpattiGlyphV3, normalize_ink_96
 from .layout_v3 import segment_page_lines
 from .line_v3 import VyutpattiLineV3
 
@@ -39,8 +39,61 @@ def imread_gray(path: Path) -> np.ndarray:
     return g
 
 
+def _is_tangut_char(ch: str) -> bool:
+    if not ch or len(ch) != 1:
+        return False
+    cp = ord(ch)
+    return (0x17000 <= cp <= 0x187FF) or (0x18D00 <= cp <= 0x18D7F)
+
+
+def _fuse_line_glyph_cands(
+    line_cands: List[Tuple[str, float]],
+    glyph_cands: List[Tuple[str, float]],
+    line_top1_prob: float,
+) -> List[Tuple[str, float]]:
+    """
+    Adaptive probability fusion between Line CTC per-char candidates and
+    upright Glyph-v3.1 Radical-ConvNeXt + ArcFace candidates.
+    When Line confidence is low, Glyph receives higher authority.
+    """
+    if not glyph_cands:
+        return line_cands
+    if not line_cands:
+        return glyph_cands
+
+    # Smoothly shift weight toward Glyph-v3.1 when Line CTC confidence drops
+    if line_top1_prob < 0.45:
+        w_glyph = 0.72
+    elif line_top1_prob < 0.65:
+        w_glyph = 0.58
+    else:
+        w_glyph = 0.42
+    w_line = 1.0 - w_glyph
+
+    scores: Dict[str, float] = {}
+    for ch, p in line_cands:
+        if _is_tangut_char(ch):
+            scores[ch] = scores.get(ch, 0.0) + w_line * float(p)
+    for ch, p in glyph_cands:
+        if _is_tangut_char(ch):
+            scores[ch] = scores.get(ch, 0.0) + w_glyph * float(p)
+
+    # Small consensus bonus when both engines agree in their Top-5
+    line_top5 = {c for c, _ in line_cands[:5]}
+    glyph_top5 = {c for c, _ in glyph_cands[:5]}
+    for ch in line_top5 & glyph_top5:
+        if ch in scores:
+            scores[ch] *= 1.18
+
+    if not scores:
+        return line_cands
+    ranked = sorted(scores.items(), key=lambda kv: -kv[1])[:16]
+    tot = sum(p for _, p in ranked) or 1.0
+    return [(c, round(p / tot, 6)) for c, p in ranked]
+
+
 class VyutpattiOCREngine:
-    """Unified clean-room v3.0 Tangut OCR engine (pure CPU ONNX + optional GPU VLM Tier-2)."""
+    """Unified clean-room v3/v4 Tangut OCR engine (pure CPU ONNX + 3-stage cascade + optional GPU VLM Tier-2)."""
 
     def __init__(
         self,
@@ -55,6 +108,7 @@ class VyutpattiOCREngine:
         self.home = ocr_home or default_ocr_home()
         self.glyph: Optional[VyutpattiGlyphV3] = None
         self.line: Optional[VyutpattiLineV3] = None
+        self.line_hist: Optional[VyutpattiLineV3] = None
         self.bilm: Optional[VyutpattiBiLMV3] = None
         self.vlm = None
 
@@ -62,8 +116,17 @@ class VyutpattiOCREngine:
             self.glyph = VyutpattiGlyphV3(self.home / "glyph_v3", threads=threads)
         if load_line and (self.home / "line_v3" / "vyutpatti_line_v3.json").exists():
             self.line = VyutpattiLineV3(self.home / "line_v3", threads=threads)
-        if load_bilm and (self.home / "bilm_v3" / "vyutpatti_bilm_v3.json").exists():
-            self.bilm = VyutpattiBiLMV3(self.home / "bilm_v3", threads=threads)
+        if load_line and (self.home / "line_hist_v4" / "vyutpatti_line_hist_v4.json").exists():
+            self.line_hist = VyutpattiLineV3(
+                self.home / "line_hist_v4",
+                threads=threads,
+                meta_filename="vyutpatti_line_hist_v4.json",
+            )
+        if load_bilm:
+            if (self.home / "bilm_v4" / "vyutpatti_bilm_v4.json").exists():
+                self.bilm = VyutpattiBiLMV3(self.home / "bilm_v4", threads=threads)
+            elif (self.home / "bilm_v3" / "vyutpatti_bilm_v3.json").exists():
+                self.bilm = VyutpattiBiLMV3(self.home / "bilm_v3", threads=threads)
         if vlm_model:
             from .vlm_tier2 import VyutpattiVLMTier2
 
@@ -108,14 +171,110 @@ class VyutpattiOCREngine:
         script: str = "auto",
         vertical: bool = False,
         use_vlm: bool = False,
+        use_cascade: bool = True,
+        glyph_verify_thresh: float = 0.85,
+        cursive_boost: float = 0.0,
+        use_bilm: bool = True,
+        use_historical: bool = True,
     ) -> Dict:
+        # Select dedicated 96px historical vertical recognizer when available
+        active_line = (
+            self.line_hist
+            if (vertical and use_historical and script in ("auto", "tangut") and self.line_hist is not None)
+            else self.line
+        )
         draft = ""
-        if self.line is not None:
-            draft = self.line.recognize_line(gray, script=script, vertical=vertical)
-        final = draft
+        final = ""
+        cascade_meta: Dict = {"glyph_verified": 0, "bilm_changed": 0, "engine": "line_hist_v4" if active_line is self.line_hist else "line_v3"}
+
+        if active_line is not None:
+            if not use_cascade or script in ("ipa", "rhyme", "iast", "leipzig"):
+                draft = active_line.recognize_line(gray, script=script, vertical=vertical)
+                final = draft
+            else:
+                aligned = active_line.recognize_with_alignment(gray, script=script, vertical=vertical)
+                draft = aligned["text"]
+                chars = list(draft)
+                spans = aligned["char_spans"]
+                probs = aligned["char_probs"]
+                char_topk = aligned.get("char_topk") or [[(c, p)] for c, p in zip(chars, probs)]
+
+                # Stage 2: Batched upright single-glyph re-verification on low-confidence Tangut chars
+                fused_cands: List[List[Tuple[str, float]]] = [list(c) for c in char_topk]
+                if self.glyph is not None and len(chars) == len(spans):
+                    H, W = gray.shape[:2]
+                    batch_pos: List[int] = []
+                    batch_probs: List[float] = []
+                    batch_sq: List[np.ndarray] = []
+                    for i, ch in enumerate(chars):
+                        if not _is_tangut_char(ch):
+                            continue
+                        p_i = float(probs[i]) if i < len(probs) else 1.0
+                        if p_i >= glyph_verify_thresh:
+                            continue
+                        s0, s1 = spans[i]
+                        if s1 - s0 < 6:
+                            continue
+                        crop = gray[max(0, s0) : min(H, s1), :] if vertical else gray[:, max(0, s0) : min(W, s1)]
+                        if crop.size == 0:
+                            continue
+                        sq = normalize_ink_96(crop)
+                        if sq is not None:
+                            batch_pos.append(i)
+                            batch_probs.append(p_i)
+                            batch_sq.append(sq)
+                    if batch_sq:
+                        g_probs, _, _ = self.glyph.infer_batch(
+                            batch_sq,
+                            three_view=False,
+                            cursive_boost=cursive_boost,
+                        )
+                        g_chars = self.glyph.chars
+                        for bi, pos_i in enumerate(batch_pos):
+                            pv = g_probs[bi]
+                            top_ids = np.argsort(-pv)[:16]
+                            g_cands = [(g_chars[int(j)], float(pv[int(j)])) for j in top_ids]
+                            fused_cands[pos_i] = _fuse_line_glyph_cands(fused_cands[pos_i], g_cands, batch_probs[bi])
+                            chars[pos_i] = fused_cands[pos_i][0][0]
+                            cascade_meta["glyph_verified"] += 1
+
+                # Stage 3: Bidirectional BiLM rescoring over contiguous Tangut runs (length >= 2)
+                if use_bilm and self.bilm is not None and chars:
+                    n = len(chars)
+                    idx_i = 0
+                    while idx_i < n:
+                        if _is_tangut_char(chars[idx_i]):
+                            j = idx_i
+                            while j < n and _is_tangut_char(chars[j]):
+                                j += 1
+                            if j - idx_i >= 2:
+                                run_cands = []
+                                for pos in range(idx_i, j):
+                                    tg_only = [(c, p) for c, p in fused_cands[pos] if _is_tangut_char(c)]
+                                    if not tg_only:
+                                        tg_only = [(chars[pos], 1.0)]
+                                    run_cands.append(tg_only)
+                                resc = self.bilm.rescore(run_cands)
+                                new_run = list(resc["text"])
+                                if len(new_run) == (j - idx_i):
+                                    for off, new_ch in enumerate(new_run):
+                                        if new_ch != chars[idx_i + off]:
+                                            chars[idx_i + off] = new_ch
+                                            cascade_meta["bilm_changed"] += 1
+                            idx_i = j
+                        else:
+                            idx_i += 1
+
+                final = "".join(chars)
+
         if use_vlm and self.vlm is not None:
-            final = self.vlm.recognize_line(gray, draft_text=draft)
-        return {"text": final, "draft": draft, "vlm_used": bool(use_vlm and self.vlm is not None)}
+            final = self.vlm.recognize_line(gray, draft_text=final)
+        return {
+            "text": final,
+            "draft": draft,
+            "vlm_used": bool(use_vlm and self.vlm is not None),
+            "cascade": cascade_meta,
+        }
 
     def read_page(
         self,
@@ -124,20 +283,37 @@ class VyutpattiOCREngine:
         vertical: Optional[bool] = None,
         script: str = "auto",
         use_vlm: bool = False,
+        use_cascade: bool = True,
+        glyph_verify_thresh: float = 0.85,
+        cursive_boost: float = 0.0,
+        use_bilm: bool = True,
+        use_historical: bool = True,
     ) -> Dict:
         t0 = time.perf_counter()
         seg = segment_page_lines(gray, vertical=vertical)
         is_vert = seg["vertical"]
+        work_gray = seg.get("gray", gray)
         lines_out = []
         for box in seg["boxes"]:
             x0, y0, x1, y1 = box
-            crop = gray[y0:y1, x0:x1]
-            r = self.read_line(crop, script=script, vertical=is_vert, use_vlm=use_vlm)
+            crop = work_gray[y0:y1, x0:x1]
+            r = self.read_line(
+                crop,
+                script=script,
+                vertical=is_vert,
+                use_vlm=use_vlm,
+                use_cascade=use_cascade,
+                glyph_verify_thresh=glyph_verify_thresh,
+                cursive_boost=cursive_boost,
+                use_bilm=use_bilm,
+                use_historical=use_historical,
+            )
             lines_out.append({"bbox": list(box), **r})
         return {
             "vertical": is_vert,
-            "width": int(gray.shape[1]),
-            "height": int(gray.shape[0]),
+            "deskew_angle": float(seg.get("deskew_angle", 0.0)),
+            "width": int(work_gray.shape[1]),
+            "height": int(work_gray.shape[0]),
             "lines": lines_out,
             "seconds": round(time.perf_counter() - t0, 2),
         }
@@ -174,9 +350,12 @@ def main() -> None:
     ap.add_argument("--script", choices=("auto", "tangut", "ipa", "rhyme", "iast", "leipzig"), default="auto")
     ap.add_argument("--direction", choices=("auto", "h", "v"), default="auto")
     ap.add_argument("--cursive-boost", type=float, default=0.0, help="ArcFace cursive prototype fusion boost")
+    ap.add_argument("--no-cascade", action="store_true", help="Disable 3-stage Line -> Glyph -> BiLM cascade decoding")
+    ap.add_argument("--no-historical", action="store_true", help="Disable dedicated 96px historical vertical recognizer even if installed")
     ap.add_argument("--restore-text", default="", help="Tangut string with lacuna `□` for `--mode restore`")
     ap.add_argument("--vlm-model", default=None, help="Optional GPU Tier-2 VLM model ID (e.g. XiajieGuo/vyutpatti-tangut-vlm-ocr-3b)")
     ap.add_argument("--docvlm", action="store_true", help="Use GPU whole-page Vyutpatti-Tangut-DocVLM-7B-v3 (supports Markdown & XeLaTeX output)")
+    ap.add_argument("--docvlm-hybrid", action="store_true", help="Hybrid mode: inject pure-CPU specialist Tangut cascade drafts into DocVLM-7B")
     ap.add_argument("--docvlm-model", default=None, help="Override DocVLM model ID/path (default: XiajieGuo/vyutpatti-tangut-docvlm-7b-v3)")
     ap.add_argument(
         "--docvlm-mode",
@@ -211,13 +390,14 @@ def main() -> None:
         elif suf == ".json":
             fmt = "json"
 
-    # Whole-page GPU DocVLM path (Markdown or layout-preserving XeLaTeX)
-    if args.docvlm or args.docvlm_model:
+    # Whole-page GPU DocVLM path (Markdown or layout-preserving XeLaTeX, optional Hybrid Tangut injection)
+    if args.docvlm or args.docvlm_hybrid or args.docvlm_model:
         from PIL import Image
         from .tex_exporter import TeXConfig, markdown_to_tex
         from .vlm_tier2 import DEFAULT_DOCVLM_MODEL, VyutpattiDocVLMv3
 
         docvlm = VyutpattiDocVLMv3(args.docvlm_model or DEFAULT_DOCVLM_MODEL)
+        cpu_eng = VyutpattiOCREngine(ocr_home=args.ocr_home, threads=args.threads) if args.docvlm_hybrid else None
         page_imgs: List[tuple[str, Image.Image]] = []
         for p in args.images:
             page_imgs.append((p.name, Image.open(p).convert("RGB")))
@@ -232,7 +412,10 @@ def main() -> None:
 
         md_pages: List[str] = []
         for src_name, pil in page_imgs:
-            md_txt = docvlm.read_page_markdown(pil, mode=args.docvlm_mode)
+            if cpu_eng is not None:
+                md_txt = docvlm.read_page_hybrid_markdown(pil, cpu_eng, mode=args.docvlm_mode)
+            else:
+                md_txt = docvlm.read_page_markdown(pil, mode=args.docvlm_mode)
             md_pages.append(f"<!-- {src_name} -->\n{md_txt}")
         combined_md = "\n\n---\n\n".join(md_pages)
 
@@ -290,11 +473,27 @@ def main() -> None:
                 if fmt in ("auto", "text"):
                     print(" ".join(c for c, _ in r["candidates"][:10]))
             elif args.mode == "line":
-                r = eng.read_line(g, script=args.script, vertical=bool(vert), use_vlm=bool(args.vlm_model))
+                r = eng.read_line(
+                    g,
+                    script=args.script,
+                    vertical=bool(vert),
+                    use_vlm=bool(args.vlm_model),
+                    use_cascade=not args.no_cascade,
+                    cursive_boost=args.cursive_boost,
+                    use_historical=not args.no_historical,
+                )
                 if fmt in ("auto", "text"):
                     print(r["text"])
             else:
-                r = eng.read_page(g, vertical=vert, script=args.script, use_vlm=bool(args.vlm_model))
+                r = eng.read_page(
+                    g,
+                    vertical=vert,
+                    script=args.script,
+                    use_vlm=bool(args.vlm_model),
+                    use_cascade=not args.no_cascade,
+                    cursive_boost=args.cursive_boost,
+                    use_historical=not args.no_historical,
+                )
                 if fmt in ("auto", "text"):
                     print("\n".join(ln["text"] for ln in r["lines"]))
             results.append({"image": src_label, "source": src_label, **r})

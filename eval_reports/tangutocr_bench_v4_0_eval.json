@@ -1,0 +1,413 @@
+{
+  "version": "vyutpatti-tangut-ocr-v4.0-progression",
+  "benchmark": "FlagRain/TangutOCR-Bench (strictly read-only, 576 stratified rows across all 8 subsets)",
+  "zeroLeakage": true,
+  "v3_3_baseline": {
+    "overall": {
+      "rows": 576,
+      "chars": 5193,
+      "vertical_tangut_macro_acc": 0.4239,
+      "tangut_micro_acc": 0.402,
+      "han_micro_acc": 0.3984,
+      "overall_cer": 0.5608,
+      "overall_exact": 0.0799
+    },
+    "subsets": {
+      "gaowang": {
+        "rows": 80,
+        "chars": 631,
+        "tg_n": 631,
+        "tg_acc": 0.3487,
+        "han_n": 0,
+        "han_acc": null,
+        "cer": 0.6624,
+        "exact": 0.025
+      },
+      "jingang": {
+        "rows": 80,
+        "chars": 879,
+        "tg_n": 879,
+        "tg_acc": 0.4937,
+        "han_n": 0,
+        "han_acc": null,
+        "cer": 0.5119,
+        "exact": 0.0125
+      },
+      "jinglu": {
+        "rows": 80,
+        "chars": 1340,
+        "tg_n": 1340,
+        "tg_acc": 0.4067,
+        "han_n": 0,
+        "han_acc": null,
+        "cer": 0.5955,
+        "exact": 0.0
+      },
+      "luo_glossary": {
+        "rows": 80,
+        "chars": 191,
+        "tg_n": 105,
+        "tg_acc": 0.4762,
+        "han_n": 86,
+        "han_acc": 0.0,
+        "cer": 0.7592,
+        "exact": 0.125
+      },
+      "luo_preface": {
+        "rows": 16,
+        "chars": 248,
+        "tg_n": 248,
+        "tg_acc": 0.6089,
+        "han_n": 0,
+        "han_acc": null,
+        "cer": 0.3952,
+        "exact": 0.0
+      },
+      "suijin741": {
+        "rows": 80,
+        "chars": 779,
+        "tg_n": 779,
+        "tg_acc": 0.1707,
+        "han_n": 0,
+        "han_acc": null,
+        "cer": 0.8306,
+        "exact": 0.0
+      },
+      "zzz_wb": {
+        "rows": 80,
+        "chars": 197,
+        "tg_n": 119,
+        "tg_acc": 0.4622,
+        "han_n": 78,
+        "han_acc": 0.0128,
+        "cer": 0.731,
+        "exact": 0.1125
+      },
+      "zzz_typeset": {
+        "rows": 80,
+        "chars": 928,
+        "tg_n": 101,
+        "tg_acc": 1.0,
+        "han_n": 333,
+        "han_acc": 0.5916,
+        "cer": 0.2284,
+        "exact": 0.3
+      }
+    },
+    "elapsed_seconds": 6.8,
+    "config": {
+      "max_per_subset": 80,
+      "cascade": false,
+      "use_glyph": true,
+      "use_bilm": true,
+      "use_historical": true,
+      "glyph_thresh": 0.82
+    }
+  },
+  "v3_3_cascade": {
+    "overall": {
+      "rows": 576,
+      "chars": 5193,
+      "vertical_tangut_macro_acc": 0.548,
+      "tangut_micro_acc": 0.5243,
+      "han_micro_acc": 0.3984,
+      "overall_cer": 0.4618,
+      "overall_exact": 0.1424
+    },
+    "subsets": {
+      "gaowang": {
+        "rows": 80,
+        "chars": 631,
+        "tg_n": 631,
+        "tg_acc": 0.4532,
+        "han_n": 0,
+        "han_acc": null,
+        "cer": 0.5578,
+        "exact": 0.0875
+      },
+      "jingang": {
+        "rows": 80,
+        "chars": 879,
+        "tg_n": 879,
+        "tg_acc": 0.6473,
+        "han_n": 0,
+        "han_acc": null,
+        "cer": 0.3584,
+        "exact": 0.075
+      },
+      "jinglu": {
+        "rows": 80,
+        "chars": 1340,
+        "tg_n": 1340,
+        "tg_acc": 0.5425,
+        "han_n": 0,
+        "han_acc": null,
+        "cer": 0.4597,
+        "exact": 0.0125
+      },
+      "luo_glossary": {
+        "rows": 80,
+        "chars": 191,
+        "tg_n": 105,
+        "tg_acc": 0.6571,
+        "han_n": 86,
+        "han_acc": 0.0,
+        "cer": 0.6597,
+        "exact": 0.3125
+      },
+      "luo_preface": {
+        "rows": 16,
+        "chars": 248,
+        "tg_n": 248,
+        "tg_acc": 0.746,
+        "han_n": 0,
+        "han_acc": null,
+        "cer": 0.2581,
+        "exact": 0.0625
+      },
+      "suijin741": {
+        "rows": 80,
+        "chars": 779,
+        "tg_n": 779,
+        "tg_acc": 0.2606,
+        "han_n": 0,
+        "han_acc": null,
+        "cer": 0.7407,
+        "exact": 0.0125
+      },
+      "zzz_wb": {
+        "rows": 80,
+        "chars": 197,
+        "tg_n": 119,
+        "tg_acc": 0.5294,
+        "han_n": 78,
+        "han_acc": 0.0128,
+        "cer": 0.6904,
+        "exact": 0.2125
+      },
+      "zzz_typeset": {
+        "rows": 80,
+        "chars": 928,
+        "tg_n": 101,
+        "tg_acc": 1.0,
+        "han_n": 333,
+        "han_acc": 0.5916,
+        "cer": 0.2284,
+        "exact": 0.3
+      }
+    },
+    "elapsed_seconds": 44.09,
+    "config": {
+      "max_per_subset": 80,
+      "cascade": true,
+      "use_glyph": true,
+      "use_bilm": true,
+      "use_historical": true,
+      "glyph_thresh": 0.82
+    }
+  },
+  "v4_0_raw": {
+    "overall": {
+      "rows": 576,
+      "chars": 5193,
+      "vertical_tangut_macro_acc": 0.5084,
+      "tangut_micro_acc": 0.5262,
+      "han_micro_acc": 0.4849,
+      "overall_cer": 0.4689,
+      "overall_exact": 0.0868
+    },
+    "subsets": {
+      "gaowang": {
+        "rows": 80,
+        "chars": 631,
+        "tg_n": 631,
+        "tg_acc": 0.4422,
+        "han_n": 0,
+        "han_acc": null,
+        "cer": 0.6815,
+        "exact": 0.0125
+      },
+      "jingang": {
+        "rows": 80,
+        "chars": 879,
+        "tg_n": 879,
+        "tg_acc": 0.6462,
+        "han_n": 0,
+        "han_acc": null,
+        "cer": 0.3595,
+        "exact": 0.0625
+      },
+      "jinglu": {
+        "rows": 80,
+        "chars": 1340,
+        "tg_n": 1340,
+        "tg_acc": 0.5672,
+        "han_n": 0,
+        "han_acc": null,
+        "cer": 0.4358,
+        "exact": 0.0
+      },
+      "luo_glossary": {
+        "rows": 80,
+        "chars": 191,
+        "tg_n": 105,
+        "tg_acc": 0.4571,
+        "han_n": 86,
+        "han_acc": 0.2209,
+        "cer": 0.7173,
+        "exact": 0.1375
+      },
+      "luo_preface": {
+        "rows": 16,
+        "chars": 248,
+        "tg_n": 248,
+        "tg_acc": 0.7944,
+        "han_n": 0,
+        "han_acc": null,
+        "cer": 0.2097,
+        "exact": 0.0625
+      },
+      "suijin741": {
+        "rows": 80,
+        "chars": 779,
+        "tg_n": 779,
+        "tg_acc": 0.2734,
+        "han_n": 0,
+        "han_acc": null,
+        "cer": 0.7291,
+        "exact": 0.0
+      },
+      "zzz_wb": {
+        "rows": 80,
+        "chars": 197,
+        "tg_n": 119,
+        "tg_acc": 0.3782,
+        "han_n": 78,
+        "han_acc": 0.3205,
+        "cer": 0.6904,
+        "exact": 0.1
+      },
+      "zzz_typeset": {
+        "rows": 80,
+        "chars": 928,
+        "tg_n": 101,
+        "tg_acc": 1.0,
+        "han_n": 333,
+        "han_acc": 0.5916,
+        "cer": 0.2284,
+        "exact": 0.3
+      }
+    },
+    "elapsed_seconds": 11.44,
+    "config": {
+      "max_per_subset": 80,
+      "cascade": false,
+      "use_glyph": true,
+      "use_bilm": true,
+      "use_historical": true,
+      "glyph_thresh": 0.82
+    }
+  },
+  "v4_0_cascade": {
+    "overall": {
+      "rows": 576,
+      "chars": 5193,
+      "vertical_tangut_macro_acc": 0.5924,
+      "tangut_micro_acc": 0.6009,
+      "han_micro_acc": 0.4849,
+      "overall_cer": 0.4084,
+      "overall_exact": 0.125
+    },
+    "subsets": {
+      "gaowang": {
+        "rows": 80,
+        "chars": 631,
+        "tg_n": 631,
+        "tg_acc": 0.5087,
+        "han_n": 0,
+        "han_acc": null,
+        "cer": 0.6149,
+        "exact": 0.0125
+      },
+      "jingang": {
+        "rows": 80,
+        "chars": 879,
+        "tg_n": 879,
+        "tg_acc": 0.7338,
+        "han_n": 0,
+        "han_acc": null,
+        "cer": 0.2719,
+        "exact": 0.1
+      },
+      "jinglu": {
+        "rows": 80,
+        "chars": 1340,
+        "tg_n": 1340,
+        "tg_acc": 0.6597,
+        "han_n": 0,
+        "han_acc": null,
+        "cer": 0.3433,
+        "exact": 0.025
+      },
+      "luo_glossary": {
+        "rows": 80,
+        "chars": 191,
+        "tg_n": 105,
+        "tg_acc": 0.5333,
+        "han_n": 86,
+        "han_acc": 0.2209,
+        "cer": 0.6754,
+        "exact": 0.2125
+      },
+      "luo_preface": {
+        "rows": 16,
+        "chars": 248,
+        "tg_n": 248,
+        "tg_acc": 0.8669,
+        "han_n": 0,
+        "han_acc": null,
+        "cer": 0.1371,
+        "exact": 0.125
+      },
+      "suijin741": {
+        "rows": 80,
+        "chars": 779,
+        "tg_n": 779,
+        "tg_acc": 0.3068,
+        "han_n": 0,
+        "han_acc": null,
+        "cer": 0.6958,
+        "exact": 0.0
+      },
+      "zzz_wb": {
+        "rows": 80,
+        "chars": 197,
+        "tg_n": 119,
+        "tg_acc": 0.5378,
+        "han_n": 78,
+        "han_acc": 0.3205,
+        "cer": 0.5939,
+        "exact": 0.225
+      },
+      "zzz_typeset": {
+        "rows": 80,
+        "chars": 928,
+        "tg_n": 101,
+        "tg_acc": 1.0,
+        "han_n": 333,
+        "han_acc": 0.5916,
+        "cer": 0.2284,
+        "exact": 0.3
+      }
+    },
+    "elapsed_seconds": 40.1,
+    "config": {
+      "max_per_subset": 80,
+      "cascade": true,
+      "use_glyph": true,
+      "use_bilm": true,
+      "use_historical": true,
+      "glyph_thresh": 0.82
+    }
+  }
+}

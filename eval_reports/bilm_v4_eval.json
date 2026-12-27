@@ -1,0 +1,45 @@
+{
+  "version": "vyutpatti-bilm-v4",
+  "trainedAt": "2026-12-27T12:58:45Z",
+  "params": 13076389,
+  "corpusChars": 652748,
+  "bestValLoss": 3.5574,
+  "bestValPpl": 35.07,
+  "onnxSizeMB": 14.93,
+  "ngramSizeMB": 12.01,
+  "unseenWitnessEval": {
+    "Tang. 5116": {
+      "baseline_mixocr_v4.9": {
+        "samples": 848,
+        "rawTop1": 0.3349,
+        "bilmV4Top1": 0.4422,
+        "gainPts": 10.73,
+        "cpuSeconds": 3.5
+      },
+      "loo_cursive_v2": {
+        "samples": 848,
+        "rawTop1": 0.5436,
+        "bilmV4Top1": 0.546,
+        "gainPts": 0.24,
+        "cpuSeconds": 3.9
+      }
+    },
+    "Tang. 2892": {
+      "baseline_mixocr_v4.9": {
+        "samples": 1205,
+        "rawTop1": 0.6838,
+        "bilmV4Top1": 0.8241,
+        "gainPts": 14.02,
+        "cpuSeconds": 4.7
+      },
+      "loo_cursive_v2": {
+        "samples": 1205,
+        "rawTop1": 0.8041,
+        "bilmV4Top1": 0.8199,
+        "gainPts": 1.58,
+        "cpuSeconds": 4.1
+      }
+    }
+  },
+  "elapsedSeconds": 479.8
+}

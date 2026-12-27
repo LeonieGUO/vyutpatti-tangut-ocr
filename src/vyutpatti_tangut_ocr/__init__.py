@@ -1,7 +1,7 @@
-"""Vyutpatti-Tangut-OCR v3.3: Clean-Room Multi-Script, Border-Robust Historical Manuscript & Real-PDF Tangut OCR Suite."""
+"""Vyutpatti-Tangut-OCR v4.0: Clean-Room Multi-Script, Historical 96px Vertical, 3-Stage Cascade & Hybrid DocVLM Tangut OCR Suite."""
 from __future__ import annotations
 
-__version__ = "3.3.0"
+__version__ = "4.0.0"
 
 __all__ = [
     "__version__",
@@ -9,6 +9,9 @@ __all__ = [
     "TeXConfig",
     "export_page_results_to_tex",
     "markdown_to_tex",
+    "record_verified_line",
+    "mine_dual_engine_disagreements",
+    "export_leak_filtered_manifest",
     "VyutpattiBiLMV3",
     "VyutpattiDocVLMv3",
     "VyutpattiGlyphV3",
@@ -23,6 +26,10 @@ def __getattr__(name: str):
         from . import tex_exporter
 
         return getattr(tex_exporter, name)
+    if name in ("record_verified_line", "mine_dual_engine_disagreements", "export_leak_filtered_manifest"):
+        from . import feedback_flywheel
+
+        return getattr(feedback_flywheel, name)
     if name == "VyutpattiBiLMV3":
         from .bilm_v3 import VyutpattiBiLMV3
 

@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Unit tests for Vyutpatti-Tangut-OCR v4.0 upgrades:
+- Auto-deskew on tilted vertical woodblock scans
+- 3-stage cascade adaptive Line+Glyph candidate fusion
+- Hybrid OCR-guided DocVLM prompt injection
+- Active-Learning Data Flywheel (public/private isolation, disagreement mining, leak filter)
+"""
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+from vyutpatti_tangut_ocr.engine_v3 import _fuse_line_glyph_cands
+from vyutpatti_tangut_ocr.feedback_flywheel import (
+    export_leak_filtered_manifest,
+    mine_dual_engine_disagreements,
+    record_verified_line,
+)
+from vyutpatti_tangut_ocr.layout_v3 import estimate_page_skew_angle, segment_page_lines, to_clean_ink
+from vyutpatti_tangut_ocr.vlm_tier2 import VyutpattiVLMTier2
+
+
+class TestV4Upgrades(unittest.TestCase):
+    def test_auto_deskew_straightens_tilted_vertical_page(self) -> None:
+        # Build a clean 5-column vertical woodblock page with discrete square glyph blocks
+        H, W = 600, 420
+        page = np.full((H, W), 240, dtype=np.uint8)
+        for col_x in (60, 130, 200, 270, 340):
+            for row_y in range(60, 520, 46):
+                cv2.rectangle(page, (col_x, row_y), (col_x + 28, row_y + 28), 35, -1)
+        # Tilt the entire page by +3.6 degrees
+        M = cv2.getRotationMatrix2D((W / 2.0, H / 2.0), 3.6, 1.0)
+        tilted = cv2.warpAffine(page, M, (W, H), borderValue=240)
+
+        ink = to_clean_ink(tilted)
+        est = estimate_page_skew_angle(ink, vertical=True)
+        # Should detect negative rotation (around -3.6 deg) to straighten the +3.6 deg tilt
+        self.assertLess(est, -2.0)
+        self.assertGreater(est, -5.0)
+
+        seg = segment_page_lines(tilted, vertical=True, auto_deskew=True)
+        self.assertTrue(seg["vertical"])
+        self.assertEqual(len(seg["boxes"]), 5)
+        # Columns must remain strictly right-to-left ordered
+        xs = [b[0] for b in seg["boxes"]]
+        self.assertEqual(xs, sorted(xs, reverse=True))
+
+    def test_cascade_adaptive_line_glyph_fusion(self) -> None:
+        # When line confidence is low (0.35), Glyph's strong Top-1 should win
+        line_c = [("𗀀", 0.35), ("𗀁", 0.30), ("𗀂", 0.20)]
+        glyph_c = [("𗀁", 0.85), ("𗀀", 0.08)]
+        fused = _fuse_line_glyph_cands(line_c, glyph_c, line_top1_prob=0.35)
+        self.assertEqual(fused[0][0], "𗀁")
+        self.assertAlmostEqual(sum(p for _, p in fused), 1.0, places=4)
+
+    def test_hybrid_docvlm_prompt_injects_tangut_anchors(self) -> None:
+        cpu_res = {
+            "lines": [
+                {"text": "1.23 Introduction"},
+                {"text": "𗼇𘂜𗢳𗖵"},
+                {"text": "𗀀𗻊 毒"},
+            ]
+        }
+        prompt = VyutpattiVLMTier2.build_hybrid_tangut_prompt("Base prompt.", cpu_res)
+        self.assertIn("Base prompt.", prompt)
+        self.assertIn("[L2] 𗼇𘂜𗢳𗖵", prompt)
+        self.assertIn("[L3] 𗀀𗻊 毒", prompt)
+        self.assertNotIn("Introduction", prompt)
+
+    def test_feedback_flywheel_privacy_and_leak_guard(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            img1 = np.full((64, 180), 220, dtype=np.uint8)
+            cv2.rectangle(img1, (10, 10), (40, 40), 20, -1)
+            img2 = img1.copy()
+            cv2.rectangle(img2, (50, 10), (80, 40), 20, -1)
+            img3 = img1.copy()
+            cv2.rectangle(img3, (90, 10), (120, 40), 20, -1)
+
+            record_verified_line(img1, "𗼇𘂜𗢳𗖵𗀀", feedback_root=root, privacy_scope="public", draft_text="𗼇𘂜𗀁𗖵𗀀")
+            record_verified_line(img2, "𗀁𗀂𗀃𗀄𗀅", feedback_root=root, privacy_scope="public")  # leaked span!
+            record_verified_line(img3, "𗀆𗀇𗀈𗀉𗀊", feedback_root=root, privacy_scope="private")  # private!
+
+            out_pub = root / "pub.jsonl"
+            stats = export_leak_filtered_manifest(
+                root,
+                out_pub,
+                include_private=False,
+                blocked_texts=["𗀁𗀂𗀃𗀄𗀅"],
+            )
+            self.assertEqual(stats["exported"], 1)
+            self.assertEqual(stats["skipped_leaked"], 1)
+            self.assertNotIn("𗀆𗀇𗀈𗀉𗀊", out_pub.read_text(encoding="utf-8"))
+
+        mined = mine_dual_engine_disagreements(
+            ["𗼇𘂜", "𗀀𗀁𗀂"],
+            ["𗼇𘂜", "𗀀𗀉𗀂"],
+            vyutpatti_scores=[0.95, 0.72],
+        )
+        self.assertEqual(len(mined["consensus"]), 1)
+        self.assertEqual(len(mined["disagreements"]), 1)
+        self.assertEqual(mined["disagreements"][0]["edit_distance"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -84,8 +84,10 @@ class VyutpattiBiLMV3:
 
     def __init__(self, model_dir: Path, threads: int = 4) -> None:
         meta_path = model_dir / "vyutpatti_bilm_v3.json"
+        if not meta_path.exists() and (model_dir / "vyutpatti_bilm_v4.json").exists():
+            meta_path = model_dir / "vyutpatti_bilm_v4.json"
         if not meta_path.exists():
-            raise FileNotFoundError(f"Missing BiLM-v3 metadata: {meta_path}")
+            raise FileNotFoundError(f"Missing BiLM metadata: {meta_path}")
         self.meta = json.loads(meta_path.read_text(encoding="utf-8"))
         self.vocab: List[str] = self.meta["vocab"]
         self.c2i: Dict[str, int] = {c: i for i, c in enumerate(self.vocab)}
@@ -94,9 +96,12 @@ class VyutpattiBiLMV3:
         onnx_name = self.meta.get("onnx_file", "vyutpatti_bilm_v3_int8.onnx")
         onnx_path = model_dir / onnx_name
         if not onnx_path.exists():
-            onnx_path = model_dir / "vyutpatti_bilm_v3.onnx"
+            for cand in ("vyutpatti_bilm_v4_int8.onnx", "vyutpatti_bilm_v4.onnx", "vyutpatti_bilm_v3.onnx"):
+                if (model_dir / cand).exists():
+                    onnx_path = model_dir / cand
+                    break
         if not onnx_path.exists():
-            raise FileNotFoundError(f"Missing BiLM-v3 ONNX weights under {model_dir}")
+            raise FileNotFoundError(f"Missing BiLM ONNX weights under {model_dir}")
 
         so = ort.SessionOptions()
         so.intra_op_num_threads = threads
@@ -105,7 +110,9 @@ class VyutpattiBiLMV3:
         so.log_severity_level = 3
         self.sess = ort.InferenceSession(str(onnx_path), so, providers=["CPUExecutionProvider"])
 
-        ngram_path = model_dir / "vyutpatti_ngram_v3.npz"
+        ngram_path = model_dir / self.meta.get("ngram_file", "vyutpatti_ngram_v3.npz")
+        if not ngram_path.exists() and (model_dir / "vyutpatti_ngram_v4.npz").exists():
+            ngram_path = model_dir / "vyutpatti_ngram_v4.npz"
         self.ngram: Optional[VyutpattiNgramLM] = VyutpattiNgramLM(ngram_path) if ngram_path.exists() else None
 
     def masked_slot_logps(self, chars_seq: List[str], positions: List[int]) -> Dict[int, np.ndarray]:
