@@ -1,15 +1,17 @@
-"""Vyutpatti-Tangut-OCR v3.0: Clean-Room Multi-Script & Historical Tangut OCR Suite."""
+"""Vyutpatti-Tangut-OCR v3.2: Clean-Room Multi-Script, Real-PDF Round-Trip & Historical Tangut OCR Suite."""
 from __future__ import annotations
 
-__version__ = "3.0.0"
+__version__ = "3.2.0"
 
 __all__ = [
     "__version__",
     "default_ocr_home",
     "VyutpattiBiLMV3",
+    "VyutpattiDocVLMv3",
     "VyutpattiGlyphV3",
     "VyutpattiLineV3",
     "VyutpattiOCREngine",
+    "VyutpattiVLMTier2",
 ]
 
 
@@ -26,6 +28,10 @@ def __getattr__(name: str):
         from .line_v3 import VyutpattiLineV3
 
         return VyutpattiLineV3
+    if name in ("VyutpattiDocVLMv3", "VyutpattiVLMTier2"):
+        from . import vlm_tier2
+
+        return getattr(vlm_tier2, name)
     if name in ("VyutpattiOCREngine", "default_ocr_home"):
         from . import engine_v3
 

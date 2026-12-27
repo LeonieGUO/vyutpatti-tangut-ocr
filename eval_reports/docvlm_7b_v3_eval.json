@@ -1,0 +1,111 @@
+{
+  "version": "vyutpatti-tangut-docvlm-7b-v3",
+  "baseModel": "Qwen/Qwen2.5-VL-7B-Instruct",
+  "license": "Apache-2.0 (base Qwen2.5-VL) / MIT (Vyutpatti adapter & synthetic corpus)",
+  "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+  "trainedAt": "2026-12-27T00:02:41Z",
+  "trainPages": 1159,
+  "validPages": 105,
+  "epochs": 3,
+  "loraR": 64,
+  "trainLoss": 0.3455,
+  "zeroShotBaseline": {
+    "samples": 36,
+    "overall_cer": 1.0535,
+    "tangut_cer": 1.0,
+    "tangut_char_accuracy": 0.0,
+    "note": "Measured on the identical seed=202612 36-page held-out Real-PDF benchmark"
+  },
+  "fineTuned": {
+    "samples": 36,
+    "overall_cer": 0.0607,
+    "tangut_cer": 0.3828,
+    "tangut_char_accuracy": 0.6172,
+    "ipa_latin_cer": 0.0086,
+    "by_layout": {
+      "cass4": {
+        "samples": 9,
+        "overall_cer": 0.0197,
+        "tangut_cer": 0.1345
+      },
+      "dharani3": {
+        "samples": 7,
+        "overall_cer": 0.0132,
+        "tangut_cer": 0.125
+      },
+      "dictionary": {
+        "samples": 4,
+        "overall_cer": 0.0582,
+        "tangut_cer": 0.6312
+      },
+      "monograph": {
+        "samples": 5,
+        "overall_cer": 0.0197,
+        "tangut_cer": 0.2082
+      },
+      "specimen": {
+        "samples": 5,
+        "overall_cer": 0.185,
+        "tangut_cer": 0.8625
+      },
+      "vertical": {
+        "samples": 6,
+        "overall_cer": 0.1831,
+        "tangut_cer": 0.2021
+      }
+    }
+  },
+  "samplePredictions": [
+    {
+      "id": "valid_00002_specimen",
+      "layout": "specimen",
+      "tangut_font": "Tangut N4694 V3.10",
+      "ipa_font": "Gentium-R",
+      "gold": "𘉋𗩳𘅧𗽎𘴓𘏦𗓒𘅆\n𗽹𗟠𗕆𗭔𗝴𗫜𗢽𘆇\n𗊢𗅵𘝢𗚐𘌔𗏴𗧑𘆵\n𗙃𗱱𗁉𗜁𗝪𘑺𗬶𗨩\n𗣨𘞦𘍤𗼽𗓡𗀂𗉇𗊷\n𗏨𗠁𗵌𗱪𗉊𘴖𗔀𘇋\n𗠼𗩼𘍮𘈨𗗑𘟬𗁋𘟼\n𗭐𘘸𗪪𗿈𘘒𘏢𘔾𗸽\n𘞼𗂂𗥎𗇊𘎳𗜘𗄹𗋊\n𗬈𗕨𗇶𗑮𗞖𗫉𘉝𗄮\nmmə² | sə̱² | bjị² | tsha¹\nˑji̱w¹ | tjwij¹ | ŋwu̱h¹ | sjã²\nkhaṃ¹ | thəh² | mmi̱¹ | kẽ¹\nrzi̱r¹ | wjar¹ | tsji² | mẹ²\nljo̱r¹ | tja² | tśhjiw¹ | ndzu¹\ntshjɨ̱¹ | thwər¹ | gəh² | dẓwaə̱¹\nne̱w² | na̱h¹ | qi̱w² | kjwị²\ntṣhaa̱ṃ¹ | tsjij² | ntaa̱² | lləh¹\ndźiwe¹ | mya² | gjɨ² | thew²\n1.37 1.59 1.30 2.48 1.08\nsūtra buddha tadyathā tadyathā",
+      "pred": "𘉋𗩙𘅰𗽒𘴜𗓱𗑠𗡞\n𗽳𗷭𘃡𗭔𗛆𗩇𗤶𘇚\n𗊢𗅢𘓁𗱀𘌄𗏵𗨍𘇘\n𗙃𗲫𗄪𗛧𗝿𘅎𗬻𗨮\n𗾖𘕕𘛹𗼽𗒱𗌵𗖵𗋐\n𗏨𗟺𗵆𗲈𗗂𘴜𗸱𘇂\n𗠉𗧊𘏼𘈒𗇝𘟫𗁦𘴃\n𗭒𘞽𗫎𗾣𘘖𘐏𗴂𗳒\n𗴎𗁞𗥸𗇊𘎳𗝂𗄯𗋟\n𗫍𘟠𗇴𗐱𗝂𗩁𘉋𗄭\nmmə² | sa̱² | bjɨ̣² | tsha¹\nˑjɨ̱w¹ | tjwịj¹ | ŋwu̱h¹ | sjã²\nkhaṃ¹ | thəh² | mmi̱¹ | kẽ¹\nrzi̱r¹ | wjar¹ | tsji² | mẹ²\nljo̱r¹ | tja² | tśhjiw¹ | ndzu¹\ntshjɨ̱¹ | thwər¹ | gəh² | dzwaə̱¹\nne̱w² | na̱h¹ | qi̱w² | kjwị²\ntṣhaa̱ṃ¹ | tsjij² | ntaa̱² | lləh¹\ndźiwe¹ | mya² | gji² | thew²\n1.37 1.59 1.30 2.48 1.08\nsūtra buddha tadyathā tadyathā"
+    },
+    {
+      "id": "valid_00010_specimen",
+      "layout": "specimen",
+      "tangut_font": "Tangut N4694 V3.10",
+      "ipa_font": "LiberationSerif-Bold",
+      "gold": "𗔮𗱙𗞎𗝊𗕱𗭳𗮯𗨺\n𗊰𗷅𗠩𗫬𘙒𗔓𘈯𗤠\n𗝛𗝤𗯌𗹿𘜺𗝣𘄲𗼂\n𗪟𘑄𗫕𘊪𗏱𗊧𘝊𗐺\n𗃉𗝌𗨧𘞪𗘤𘞬𘖞𗩭\n𘋤𗾱𗤝𘜍𗾈𘌳𗁛𗛅\n𗙪𗶒𗗉𗵼𘂀𘙽𘎝𗗌\n𘔊𘂾𘝗𘍵𗫒𗷀𗧶𘓚\n𗈮𗣋𗠶𗜖𗟾𗩬𗑚𘉩\n𗘝𗅗𗺙𗉏𘅶𗧓𗑄𘞏\nthwã² | śjwi̱² | qwə̱¹ | dzjwɨr¹\ngjur² | dzwi¹ | me¹ | swa̱ṃ¹\nzer² | źjɨ² | rkər² | kwə²\ndzjiw² | śiẽ¹ | phao̱² | thọ¹\nġhai̱h² | bji¹ | nllo² | wor²\ndźow¹ | dźjwa̱¹ | kur² | gwaṃ¹\nqa̱h² | źjɨr² | ndi̱w² | kie¹\nɣier¹ | rler¹ | ṇi¹ | khwa̱²\ntshiṃ¹ | mjɨ² | ˑju¹ | śar²\n2.74 2.64 2.72 2.74 1.88\nnamo siddhi tripiṭaka ṭa",
+      "pred": "𗔨𗈌𗜍𗝿𗕎𘁆𗮖𗪅\n𗊛𗷆𗠰𗫡𘙃𗔬𘞂𗤶\n𗝩𗛭𗮮𗺽𘚶𗞧𘄴𗧵\n𗪘𘐟𗪐𘀟𗏣𗊧𘝇𗐾\n𗃡𗜓𗨉𘞪𗘦𘞪𘟋𗧱\n𘋢𗿿𗥦𘜍𗾈𘌻𗎭𗚿\n𗙪𗶮𗕼𗳲𘁇𘘦𘗯𗗈\n𗳒𗿳𘝗𘍺𗪅𗚿𗨰𘓐\n𗈲𗤼𗠍𗝏𗟭𗪵𗑙𘉨\n𗘣𗁅𘉕𗉑𗡶𗧓𗒹𘉽\nthwã² | śjwi̱² | qwə̱¹ | dzjwɨr¹\ngjur² | dzwi¹ | me¹ | swa̱ṃ¹\nzer² | źjɨ² | rkər² | kwə²\ndzjiw² | śiẽ¹ | phao̱² | thọ¹\nġhai̱h² | bji¹ | nllo² | wor²\ndźow¹ | dźjwa̱¹ | kur² | gwaṃ¹\nqa̱h² | źjɨr² | ndiw² | kie¹\nɣier¹ | rler¹ | ṇi¹ | khwa̱²\ntshiṃ¹ | mjɨ² | ˑju¹ | śar²\n2.74 2.64 2.72 2.74 1.88\nnamo siddhi tripiṭaka ṭa"
+    },
+    {
+      "id": "valid_00007_specimen",
+      "layout": "specimen",
+      "tangut_font": "TangutYinchuan",
+      "ipa_font": "DejaVuSerif",
+      "gold": "𗚮𘔃𗤞𘊴𘗩𗷃𗨠𘋘\n𗪷𘑤𗔪𗴓𗉗𗑥𗒟𗚗\n𗳢𗗋𗚠𗝗𗿢𗒒𗆨𗖬\n𗗭𗕾𗪎𗬞𘂏𘜏𘘤𗣷\n𘐨𗲞𗳋𗌴𗊏𗲍𘚈𗘂\n𗚖𘉘𗈂𗟇𗘪𘀒𗒛𗅑\n𗀇𗞊𗭍𗞪𗷴𗣵𗸅𗂎\n𘁥𗮜𘊆𗷝𗫽𘜸𗾸𘎎\n𘅮𗶠𗄠𗛲𗪀𘅭𗄰𗛸\n𗖏𘊃𘅾𘕧𘴞𗮺𘊵𘙁\nrnor¹ | świw¹ | tshe̱² | du²\nzow¹ | kiẹj² | tsa¹ | go̱r¹\nlju² | rvwə̱r² | śu¹ | dzwa¹\nti² | rlhor¹ | rvwe̱r¹ | gu¹\nphəh¹ | phe̱j¹ | zoh¹ | sar²\nrġu̱r¹ | xowr¹ | kji̱r² | tśha²\nmjɨr¹ | nvwə̱¹ | sjwɨ² | nllə²\nnlle¹ | lhoh¹ | ġu̱² | ɣie²\nnjij² | qu̱h² | kowr¹ | biar¹\n1.18 1.25 2.33 1.60 1.90\nārya upāya upekṣā hīnayāna",
+      "pred": "𗚙𘔃𗤳𘊴𘒹𗷖𗧯𘁝\n𗪺𘄿𗔼𗴭𗉖𗓱𗓑𗛆\n𗳢𗗂𗚠𗛥𗿻𗑽𗆐𗖏\n𗍌𗕾𗫦𗬹𘂶𘜄𘘤𗣒\n𘐩𗲈𗳞𗌾𗊏𗲇𘘖𗘂\n𗚩𘉡𗇮𗞶𗐤𘀎𗒅𗅐\n𗀇𗜍𗭍𗝂𗷰𗥸𗸅𗂧\n𘁢𗮅𘊄𗷝𗫴𘜶𗧯𘗃\n𗡸𗶠𗄋𗛲𗪨𘅞𗅁𗝵\n𗖣𘊃𗀽𘛧𘟤𘴒𘕉𘙋\nrnor¹ | swiw¹ | tshe̱² | du²\nzow¹ | kiẹj² | tsa¹ | go̱r¹\nlju² | rvwə̱r² | śu¹ | dzwa¹\nti² | rlhor¹ | rvwe̱r¹ | gu¹\nphəh¹ | phe̱j¹ | zoh¹ | sar²\nrġu̱r¹ | xowr¹ | kjɨr² | tśha²\nmjɨr¹ | nvwə̱¹ | sjwɨ² | nllə²\nnlle¹ | lhoh¹ | ġu̱² | ɣie²\nnjij² | qu̱h² | kowr¹ | biar¹\n1.18 1.25 2.33 1.60 1.90\nārya upāya upekṣā hīnayāna"
+    },
+    {
+      "id": "valid_00005_specimen",
+      "layout": "specimen",
+      "tangut_font": "NotoSerifTangut-Regular_hinted",
+      "ipa_font": "CharisSIL-Bold",
+      "gold": "𘄵𘜼𗦝𘓧𗏢𗆙𘃂𗬬\n𗥇𗱿𗁻𗲂𗥿𗍶𘊯𗹹\n𗳳𘒐𗖺𘊋𘄶𗸲𘞓𗅪\n𗊂𘋝𗮍𗕀𘝣𗭌𗣴𗩍\n𗌹𘇨𘌭𘖶𘚍𗘸𘍙𗠫\n𗵽𗡿𗚓𗎥𘉯𘟞𗄎𗰛\n𘓣𗽝𘁼𘎞𘙿𘆃𗙫𗪏\n𘛥𘃳𘛁𗥶𗺓𗳃𘑘𗖽\n𘕣𗂫𗋃𘕋𗭤𗳸𗗚𗏊\n𘊐𘟔𗚇𘓸𗑅𗫙𗛉𘜓\nljịj² | khjar¹ | hwaa̱² | gwih¹\nghwəh¹ | gjạ¹ | kwaṃ¹ | su²\nndẓae̱¹ | ndze̱¹ | tswã¹ | khjwị²\nŋwe¹ | ŋqhwa̱¹ | dźwi¹ | pho²\npjụ² | tshi̱² | śiwej¹ | pi¹\nkhu̱² | bəh¹ | dzu̱¹ | nwəh²\nkhe̱j¹ | liw¹ | qao̱ṃ¹ | vwaə̱¹\nqwae̱¹ | dạ² | wã² | ŋqhwa̱²\ntśhwi¹ | nto̱² | dzow¹ | bow¹\n2.14 2.59 1.34 2.83 2.41\navalokiteśvara dhāraṇī saṃsāra vijñāna",
+      "pred": "𘄵𘞽𗥸𗓁𗏵𗆮𘃂𗬩\n𗦗𘘂𗂧𗱢𗨄𗙍𘎤𗹻\n𗳳𘒏𗖵𘊄𘅶𗽠𗈜𗅪\n𗊭𘕰𗯷𗐺𗐽𗭍𗣛𗪲\n𗌵𗸡𗀽𗔇𘚉𗙢𘍋𗠫\n𗡮𗺉𗚿𗎑𘉟𘖯𗈝𗰖\n𘓣𗽕𘋟𘃣𘘣𘆄𗙔𗪼\n𘛒𘘴𘛃𗧀𗢞𗳣𘑗𗖵\n𘕣𗂫𗋃𘕋𗭮𗳷𗗚𗏲\n𘊐𗴿𗚿𘚂𗐺𗪉𗜍𘜘\nlji̱j² | khjar¹ | hwaa̱² | gwih¹\nghwəh¹ | gjạ¹ | kwaṃ¹ | su²\nndẓae̱¹ | ndze̱¹ | tswã¹ | khjwị²\nŋwe¹ | ŋqhwa̱¹ | dźwi¹ | pho²\npjụ² | tshi̱² | śiwej¹ | pi¹\nkhu̱² | bəh¹ | dzu̱¹ | nwəh²\nkhe̱j¹ | liw¹ | qao̱ṃ¹ | vwaə̱¹\nqwae̱¹ | dạ² | wã² | ŋqhwa̱²\ntśhwi¹ | nto̱² | dzow¹ | bow¹\n2.14 2.59 1.34 2.83 2.41\navalokiteśvara dhāraṇī saṃsāra vijñāna"
+    },
+    {
+      "id": "valid_00006_specimen",
+      "layout": "specimen",
+      "tangut_font": "Tangut N4694 V3.10",
+      "ipa_font": "Andika-Bold",
+      "gold": "𗓱𘃜𘑗𘎩𗀳𘓪𘞾𗡓\n𘓢𗊳𗪫𗗎𗽃𗽷𘑽𘕜\n𘚸𗰄𘗯𗍲𗃊𗓊𘑠𗎊\n𗿄𗓇𗎯𘃉𗊝𘐆𘞹𘄕\n𘌙𗪑𗺰𗻐𘉵𗋩𗁲𗐖\n𗞼𗡀𗷋𗜾𗿲𘎭𗢖𗘈\n𗦊𘘖𘂜𗦘𗷪𗎀𗈎𗟦\n𗄼𗝱𘙂𗛋𗇨𗙷𗯕𗥷\n𗯁𘍺𗣪𗵎𗱝𗣼𗞉𗹘\n𘄮𘅴𗮷𗙸𘟎𗆃𗌬𗇑\nphji̱¹ | za̱¹ | yih¹ | dźiṃ¹\ntshwu¹ | də̱h¹ | llə² | bi²\nrṇar¹ | qha̱² | ntho¹ | ŋqaə̱¹\nmphi² | djwịj¹ | tshjwĩ¹ | thwe̱¹\nqwo̱¹ | nse² | ha̱ṃ² | ???\nrmər² | llwih² | tśhjɨ̱² | dze̱j¹\nnjijr¹ | ṣaa̱² | kwə̣¹ | phjow²\nntṣhaa̱² | kjã¹ | nio̱w¹ | miṃ¹\nrvor¹ | qhə̱h¹ | llwu² | rġha̱r²\n1.32 1.06 2.60 1.27 1.61\ntathāgata prajñā pratyaya phala",
+      "pred": "𗓱𘃜𘑗𘎵𗁅𘕒𘞽𗡝\n𘚶𗊌𗪟𗗎𗼲𗽷𗖵𘍦\n𘚂𗯰𘗹𗍳𗂸𗔬𘘥𗎆\n𗿧𗒫𗹢𘃣𗊖𘐆𗱱𘄩\n𘌙𗨇𗻴𗺉𘉀𗋩𗁬𗈤\n𗞞𗠰𗷆𗜪𗪯𘏸𗢤𗘽\n𗧍𘘖𘂜𗧘𗷝𗍏𗈐𗟭\n𗄼𗜃𘙃𗛮𗇘𗙷𗯗𗧠\n𗮵𘍴𗥤𗴺𗱱𗣼𗜍𗹙\n𗹒𘅰𗮙𗕎𘞈𗆐𗋪𗇆\nphji̱¹ | za̱¹ | yih¹ | dźiṃ¹\ntshwu¹ | də̱h¹ | llə² | bi²\nrṇar¹ | qha̱² | ntho¹ | ŋqaə̱¹\nmphi² | djwij¹ | tshjwĩ¹ | thwe̱¹\nqwo̱¹ | nse² | ha̱ṃ² | ???\nrmər² | llwih² | tśhjɨ̱² | dze̱j¹\nnjijr¹ | ṣaa̱² | kwə̣¹ | phjow²\nntṣhaa̱² | kjã¹ | ni̱ow¹ | miṃ¹\nrvor¹ | qhə̱h¹ | llwu² | rġha̱r²\n1.32 1.06 2.60 1.27 1.61\ntathāgata prajñā pratyaya phala"
+    },
+    {
+      "id": "valid_00019_vertical",
+      "layout": "vertical",
+      "tangut_font": "Tangut N4694 V3.10",
+      "ipa_font": "GentiumPlus-Bold",
+      "gold": "𗙴𗙹𗽭\n𘓠𗪆𘕿𗰛\n𗑠𘒂𘎫𗗙𗓈𘋳𗌽𗟨𗈪𗜈𘓺𗎭𗅁\n𘘣𘀍𗪘𗏈𗈪𘂏𗌽𗟫𗀓𘉞𗫂𘌽𘏰\n𘴈𗛧𗦎𘃣𗻼𗉮𘃛𗋻𗞁𘙌𗃋𗞞𗢏\n𗅋𘎳𗅋𗈞\n𗧓𘟂𗧓𘘣𘒫𘓐𘙌𘓒𘌽𘅣𘟑𗤀𘝞",
+      "pred": "𗙴𗙷𗽰\n𘓟𗪯𘕿𗰛\n𗑠𘒂𘎫𗗙𗓈𘋳𗌽𗟨𗈪𗜈𘓺𗎭𗅁\n𘘣𘀍𗪘𗏴𗈪𗯵𗌽𗹙𗀓𘉞𗫂𘌽𘏱\n𘜶𗜰𗦎𘃣𗼃𗉮𘃛𗋚𗞞𘙌𗂰𗞞𗢏\n𗅋𘎳𗅋𗈞\n𗧓𘟂𗧓𘘣𘒫𘓐𘙌𘓒𘌽𘅣𘟑𗤀𘝞"
+    }
+  ],
+  "adapterDir": "vyutpatti-tangut-docvlm-7b-v3-lora",
+  "mergedDir": "vyutpatti-tangut-docvlm-7b-v3",
+  "elapsedSeconds": 4148.0
+}

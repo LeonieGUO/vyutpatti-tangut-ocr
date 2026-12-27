@@ -1,0 +1,97 @@
+{
+  "version": "vyutpatti-line-v3.2-pdf-roundtrip",
+  "architecture": "VyutpattiUnifiedSVTR-CTC",
+  "license": "MIT",
+  "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+  "trainedAt": "2026-12-26T20:57:43Z",
+  "onnxInt8SizeMB": 19.49,
+  "promotedToProduction": true,
+  "hardExamplesMined": 2438,
+  "baseline_v3_0_real_pdf": {
+    "samples": 7442,
+    "overall_cer": 0.296,
+    "overall_exact": 0.555,
+    "by_modality": {
+      "han": {
+        "samples": 625,
+        "cer": 0.3574,
+        "exact": 0.4112
+      },
+      "iast": {
+        "samples": 376,
+        "cer": 0.1315,
+        "exact": 0.7686
+      },
+      "ipa": {
+        "samples": 2520,
+        "cer": 0.3898,
+        "exact": 0.4214
+      },
+      "leipzig": {
+        "samples": 682,
+        "cer": 0.3496,
+        "exact": 0.5381
+      },
+      "rhyme": {
+        "samples": 1170,
+        "cer": 0.328,
+        "exact": 0.406
+      },
+      "tangut": {
+        "samples": 1956,
+        "cer": 0.0952,
+        "exact": 0.8016
+      },
+      "tangut_v": {
+        "samples": 113,
+        "cer": 0.0011,
+        "exact": 0.9912
+      }
+    }
+  },
+  "final_v3_2_real_pdf": {
+    "samples": 7442,
+    "overall_cer": 0.0131,
+    "overall_exact": 0.9612,
+    "by_modality": {
+      "han": {
+        "samples": 625,
+        "cer": 0.0659,
+        "exact": 0.8592
+      },
+      "iast": {
+        "samples": 376,
+        "cer": 0.0029,
+        "exact": 0.984
+      },
+      "ipa": {
+        "samples": 2520,
+        "cer": 0.0085,
+        "exact": 0.9627
+      },
+      "leipzig": {
+        "samples": 682,
+        "cer": 0.059,
+        "exact": 0.893
+      },
+      "rhyme": {
+        "samples": 1170,
+        "cer": 0.0004,
+        "exact": 0.9983
+      },
+      "tangut": {
+        "samples": 1956,
+        "cer": 0.0069,
+        "exact": 0.9867
+      },
+      "tangut_v": {
+        "samples": 113,
+        "cer": 0.0,
+        "exact": 1.0
+      }
+    }
+  },
+  "baseline_v3_0_blind_tang5116_cer": 1.0,
+  "final_v3_2_blind_tang5116_cer": 0.913,
+  "elapsedSeconds": 1101.8
+}
