@@ -1,0 +1,17 @@
+{
+  "version": "woodblock-tangut-glyphs-v4.2",
+  "totalGlyphs": 14146,
+  "trainGlyphs": 12791,
+  "valGlyphs": 1355,
+  "uniqueCharsCovered": 5649,
+  "pagesVerified": 470,
+  "colsVerified": 2905,
+  "byEdition": {
+    "TY_A": 4342,
+    "TY_B": 4547,
+    "TY_D": 2892,
+    "Wenhai": 2365
+  },
+  "npzSizeMB": 30.35,
+  "elapsedSeconds": 1138.7
+}
