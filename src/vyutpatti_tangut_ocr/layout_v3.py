@@ -67,26 +67,73 @@ def segment_page_lines(
     # Suppress ONLY thin page border / ruling lines (width <= 6px for vertical rules, height <= 6px for horizontal)
     bw_clean = bw.copy()
     if is_vert:
+        # 1. Remove thin vertical ruling lines (width <= 8px)
         v_cand = cv2.morphologyEx(bw * 255, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (1, max(80, H // 3))))
         n_cc, lbl, st, _ = cv2.connectedComponentsWithStats(v_cand, connectivity=8)
         for cid in range(1, n_cc):
-            if st[cid, cv2.CC_STAT_WIDTH] <= 6:
+            if st[cid, cv2.CC_STAT_WIDTH] <= 8:
                 bw_clean[lbl == cid] = 0
 
-        v_proj = bw_clean.mean(axis=0)
-        cols: List[Tuple[int, int]] = []
+        # 2. Remove long horizontal top/bottom woodblock frames & paper-edge borders
+        h_border = cv2.morphologyEx(bw_clean * 255, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (max(60, W // 5), 1)))
+        n_hcc, hlbl, hst, _ = cv2.connectedComponentsWithStats(h_border, connectivity=8)
+        for cid in range(1, n_hcc):
+            if hst[cid, cv2.CC_STAT_HEIGHT] <= max(18, H // 28):
+                bw_clean[hlbl == cid] = 0
+
+        # 3. Compute smoothed vertical projection over the inner page band so top/bottom shadows never bridge gutters
+        y_lo, y_hi = int(H * 0.06), int(H * 0.94)
+        bw_inner = bw_clean[y_lo:y_hi, :] if (y_hi - y_lo) >= 40 else bw_clean
+        v_raw = bw_inner.mean(axis=0).astype(np.float32)
+        k = max(5, (W // 140) | 1)
+        v_proj = cv2.GaussianBlur(v_raw.reshape(1, -1), (k, 1), 0).ravel()
+
+        nz = v_proj[v_proj > 0.005]
+        peak_ref = float(np.percentile(nz, 90)) if len(nz) else 0.10
+        thr = max(0.012, min(0.14, peak_ref * 0.16))
+
+        raw_cols: List[Tuple[int, int]] = []
         in_c = False
         st_x = 0
+        min_col_w = max(min_band, W // 90)
         for x in range(W):
-            if v_proj[x] >= 0.008 and not in_c:
+            if v_proj[x] >= thr and not in_c:
                 in_c = True
                 st_x = x
-            elif v_proj[x] < 0.008 and in_c:
+            elif v_proj[x] < thr and in_c:
                 in_c = False
-                if x - st_x >= min_band:
-                    cols.append((max(0, st_x - 2), min(W, x + 2)))
-        if in_c and W - st_x >= min_band:
-            cols.append((max(0, st_x - 2), W))
+                if x - st_x >= min_col_w:
+                    raw_cols.append((max(0, st_x - 2), min(W, x + 2)))
+        if in_c and W - st_x >= min_col_w:
+            raw_cols.append((max(0, st_x - 2), W))
+
+        # 4. Split overly wide merged bands along deepest internal vertical valleys
+        widths = [b - a for a, b in raw_cols]
+        med_w = float(np.median(widths)) if widths else max(40.0, W / 12.0)
+        split_limit = (med_w * 1.72) if len(raw_cols) >= 3 else max(med_w * 1.75, H * 0.22)
+        cols: List[Tuple[int, int]] = []
+        for a, b in raw_cols:
+            if (b - a) > split_limit and (b - a) >= min_col_w * 2:
+                step = max(min_col_w, int(round(med_w * 0.72)))
+                cuts = [a]
+                cur = a + step
+                while cur < b - step // 2:
+                    win_lo = max(a + min_col_w // 2, cur - step // 2)
+                    win_hi = min(b - min_col_w // 2, cur + step // 2)
+                    if win_hi <= win_lo:
+                        break
+                    cut_x = win_lo + int(np.argmin(v_proj[win_lo:win_hi]))
+                    if v_proj[cut_x] < peak_ref * 0.55 and (cut_x - cuts[-1]) >= max(min_col_w, int(med_w * 0.45)):
+                        cuts.append(cut_x)
+                        cur = cut_x + step
+                    else:
+                        cur += max(8, step // 2)
+                cuts.append(b)
+                for c0, c1 in zip(cuts[:-1], cuts[1:]):
+                    if c1 - c0 >= min_col_w:
+                        cols.append((max(0, c0 - 2), min(W, c1 + 2)))
+            else:
+                cols.append((a, b))
 
         boxes = []
         for x0, x1 in cols:

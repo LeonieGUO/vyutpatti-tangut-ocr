@@ -62,6 +62,19 @@ class TestV3CleanRoom(unittest.TestCase):
         ys = [b[1] for b in h_seg["boxes"]]
         self.assertEqual(ys, sorted(ys))
 
+    def test_layout_v3_vertical_with_horizontal_frame_borders(self):
+        # Framed woodblock page with solid top & bottom horizontal frame rules bridging all 4 columns
+        page = np.full((520, 440), 248, dtype=np.uint8)
+        cv2.rectangle(page, (20, 20), (420, 30), 15, -1)    # top frame rule
+        cv2.rectangle(page, (20, 490), (420, 500), 15, -1)  # bottom frame rule
+        for x in (60, 150, 240, 330):
+            for y in range(60, 440, 42):
+                cv2.rectangle(page, (x, y), (x + 34, y + 30), 20, -1)
+        seg = segment_page_lines(page, vertical=True)
+        self.assertEqual(len(seg["boxes"]), 4)
+        xs = [b[0] for b in seg["boxes"]]
+        self.assertEqual(xs, sorted(xs, reverse=True))
+
     def test_vlm_tier2_lazy_import_guard(self):
         self.assertTrue(callable(VyutpattiVLMTier2))
         self.assertTrue(callable(VyutpattiDocVLMv3))
