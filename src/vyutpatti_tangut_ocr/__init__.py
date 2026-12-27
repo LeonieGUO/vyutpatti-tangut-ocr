@@ -1,7 +1,7 @@
-"""Vyutpatti-Tangut-OCR v4.1: Clean-Room Multi-Script, Historical 96px Stride-4 Text-Band Vertical, 3-Stage Cascade & Hybrid DocVLM Tangut OCR Suite."""
+"""Vyutpatti-Tangut-OCR v4.2: Clean-Room Multi-Script, Real 12th-Century Woodblock Tangut + MTHv2 96px Stride-4 Vertical, 3-Stage Cascade & Hybrid DocVLM Tangut OCR Suite."""
 from __future__ import annotations
 
-__version__ = "4.1.0"
+__version__ = "4.2.0"
 
 __all__ = [
     "__version__",

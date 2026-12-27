@@ -379,7 +379,7 @@ class TestSequenceOCRAndRescorer(unittest.TestCase):
 
     def test_v3_public_api_and_entrypoints(self):
         pkg = importlib.import_module("vyutpatti_tangut_ocr")
-        self.assertEqual(pkg.__version__, "4.1.0")
+        self.assertEqual(pkg.__version__, "4.2.0")
         m_eng = importlib.import_module("vyutpatti_tangut_ocr.engine_v3")
         m_tab = importlib.import_module("vyutpatti_tangut_ocr.cass_table_ocr")
         m_dl = importlib.import_module("vyutpatti_tangut_ocr.download_weights")

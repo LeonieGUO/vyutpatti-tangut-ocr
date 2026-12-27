@@ -1,0 +1,33 @@
+{
+  "version": "vyutpatti-glyph-v4.2",
+  "trainedAt": "2026-12-27T20:01:42Z",
+  "gpu": "NVIDIA L4",
+  "realWoodblockTrainGlyphs": 12791,
+  "onnxInt8SizeMB": 73.49,
+  "promotedToProduction": true,
+  "baseline_v3_1": {
+    "unseenWoodblock": [
+      0.493,
+      0.7675,
+      0.9609
+    ],
+    "blindTang5116": [
+      0.5153,
+      0.717,
+      0.8679
+    ]
+  },
+  "final_v4_2": {
+    "unseenWoodblock": [
+      0.9358,
+      0.9823,
+      0.9941
+    ],
+    "blindTang5116": [
+      0.6073,
+      0.7948,
+      0.8927
+    ]
+  },
+  "elapsedSeconds": 2681.9
+}
