@@ -31,6 +31,56 @@ from .sequence_ocr import (
 )
 
 
+def _extract_robust_text_band(ink: np.ndarray) -> Tuple[int, int, int, int]:
+    """
+    Find tight `(y0, y1, x0, x1)` ink bounds on a rotated horizontal strip while
+    ignoring thin isolated margin ruling lines / speckles that would otherwise
+    shrink character scale inside the normalized 96px frame.
+    """
+    H, W = ink.shape
+    ys, xs = np.nonzero(ink > 0.14)
+    if len(ys) < 6:
+        return 0, 0, 0, 0
+    x0, x1 = int(xs.min()), int(xs.max())
+    y0, y1 = int(ys.min()), int(ys.max())
+
+    # Compute row-wise ink density along the strip's height axis
+    row_prof = (ink[:, x0 : x1 + 1] > 0.18).mean(axis=1)
+    peak = float(row_prof.max()) if len(row_prof) else 0.0
+    if peak <= 0.01:
+        return y0, y1, x0, x1
+
+    # Find contiguous active vertical bands above 10% of peak density
+    active = row_prof >= max(0.018, peak * 0.10)
+    bands: List[Tuple[int, int, float]] = []
+    in_b = False
+    st = 0
+    for r in range(H):
+        if active[r] and not in_b:
+            in_b = True
+            st = r
+        elif not active[r] and in_b:
+            in_b = False
+            mass = float(row_prof[st:r].sum())
+            bands.append((st, r - 1, mass))
+    if in_b:
+        bands.append((st, H - 1, float(row_prof[st:H].sum())))
+
+    if len(bands) >= 2:
+        # Keep main text band(s) carrying >= 15% of total mass; drop thin outer ruling-line bands
+        tot_mass = sum(m for _, _, m in bands) or 1.0
+        main_bands = [b for b in bands if b[2] >= tot_mass * 0.12 or (b[1] - b[0] + 1) >= H * 0.18]
+        if main_bands:
+            y0 = main_bands[0][0]
+            y1 = main_bands[-1][1]
+
+    # Recompute tight x bounds inside the cleaned y-band
+    ys2, xs2 = np.nonzero(ink[y0 : y1 + 1, :] > 0.14)
+    if len(xs2) >= 6:
+        x0, x1 = int(xs2.min()), int(xs2.max())
+    return y0, y1, x0, x1
+
+
 def prepare_line_64_with_meta(
     gray_or_ink: np.ndarray,
     *,
@@ -39,6 +89,7 @@ def prepare_line_64_with_meta(
     max_w: int = 1024,
     robust_ink: bool = False,
     vertical_mode: str = "rot90",
+    text_band: bool = False,
 ) -> Tuple[Optional[np.ndarray], Optional[Dict[str, float]]]:
     """
     Normalize a line or column crop into height=`img_h` float32 ink [0, 1], and return
@@ -48,18 +99,18 @@ def prepare_line_64_with_meta(
     if gray_or_ink.dtype == np.uint8:
         g = gray_or_ink.astype(np.float32)
         p90 = float(np.percentile(g, 90))
-        if robust_ink and (p90 < 215.0 or float(np.percentile(g, 50)) < 195.0):
-            # Local paper background estimation for aged/yellowed woodblock & manuscript scans
+        if text_band or (robust_ink and (p90 < 215.0 or float(np.percentile(g, 50)) < 195.0)):
+            # Smooth local paper background subtraction (handles both bright & aged yellowed scans)
             h0, w0 = g.shape
             sig = max(12.0, min(h0, w0) * 0.35)
             bg = cv2.GaussianBlur(g, (0, 0), sig)
-            bg = np.maximum(bg, max(p90 * 0.78, 55.0))
+            bg = np.maximum(bg, max(p90 * 0.80, 55.0))
             diff = np.clip(bg - g, 0.0, 255.0)
             ink = diff / np.maximum(bg, 55.0)
-            ink[ink < 0.12] = 0.0
-            if np.any(ink > 0.12):
-                p98 = float(np.percentile(ink[ink > 0.12], 98))
-                ink = np.clip(ink / max(p98, 0.32), 0.0, 1.0)
+            ink[ink < 0.11] = 0.0
+            if np.any(ink > 0.11):
+                p98 = float(np.percentile(ink[ink > 0.11], 98))
+                ink = np.clip(ink / max(p98, 0.30), 0.0, 1.0)
         else:
             bg = p90 if p90 >= 60.0 else 255.0
             ink = np.clip((bg - g) / max(bg, 1.0), 0.0, 1.0)
@@ -74,15 +125,26 @@ def prepare_line_64_with_meta(
         else:
             ink = np.rot90(ink, k=1)
 
-    ys, xs = np.nonzero(ink > 0.14)
-    if len(ys) < 6:
-        return None, None
-    xs_min = int(xs.min())
-    xs_max = int(xs.max())
-    crop = ink[ys.min() : ys.max() + 1, xs_min : xs_max + 1]
-    ch, cw = crop.shape
-    pad_y = max(4, int(round(ch * 0.24)))
-    pad_x = max(6, int(round(ch * 0.30)))
+    if text_band:
+        y0, y1, xs_min, xs_max = _extract_robust_text_band(ink)
+        if y1 <= y0 or xs_max <= xs_min:
+            return None, None
+        crop = ink[y0 : y1 + 1, xs_min : xs_max + 1]
+        ch, cw = crop.shape
+        # Tight ~15% margin so characters occupy ~74px inside 96px (instead of shrinking to 52px!)
+        pad_y = max(4, int(round(ch * 0.15)))
+        pad_x = max(6, int(round(ch * 0.22)))
+    else:
+        ys, xs = np.nonzero(ink > 0.14)
+        if len(ys) < 6:
+            return None, None
+        xs_min = int(xs.min())
+        xs_max = int(xs.max())
+        crop = ink[ys.min() : ys.max() + 1, xs_min : xs_max + 1]
+        ch, cw = crop.shape
+        pad_y = max(4, int(round(ch * 0.24)))
+        pad_x = max(6, int(round(ch * 0.30)))
+
     crop = np.pad(crop, ((pad_y, pad_y), (pad_x, pad_x)), constant_values=0.0)
     cw_pad = int(crop.shape[1])
 
@@ -109,6 +171,7 @@ def prepare_line_64(
     max_w: int = 1024,
     robust_ink: bool = False,
     vertical_mode: str = "rot90",
+    text_band: bool = False,
 ) -> Optional[np.ndarray]:
     """Normalize a line or column crop into height=`img_h` float32 ink [0, 1]."""
     arr, _ = prepare_line_64_with_meta(
@@ -118,6 +181,7 @@ def prepare_line_64(
         max_w=max_w,
         robust_ink=robust_ink,
         vertical_mode=vertical_mode,
+        text_band=text_band,
     )
     return arr
 
@@ -292,6 +356,7 @@ class VyutpattiLineV3:
         self.img_h: int = int(self.meta.get("imgHeight", 64))
         self.max_w: int = int(self.meta.get("maxWidth", 1024))
         self.robust_ink: bool = bool(self.meta.get("robustInk", False))
+        self.text_band: bool = bool(self.meta.get("textBand", False))
         self.vertical_mode: str = str(self.meta.get("verticalMode", "rot90"))
 
         onnx_name = self.meta.get("onnxFile", "vyutpatti_line_v3_int8.onnx")
@@ -338,6 +403,7 @@ class VyutpattiLineV3:
             max_w=self.max_w,
             robust_ink=self.robust_ink,
             vertical_mode=self.vertical_mode,
+            text_band=self.text_band,
         )
         if x is None:
             return []
@@ -388,6 +454,7 @@ class VyutpattiLineV3:
             max_w=self.max_w,
             robust_ink=self.robust_ink,
             vertical_mode=self.vertical_mode,
+            text_band=self.text_band,
         )
         if x is None or meta is None:
             return {"text": "", "score": 0.0, "char_spans": [], "char_probs": [], "char_topk": []}
