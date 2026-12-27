@@ -47,6 +47,72 @@ def detect_orientation(ink: np.ndarray) -> bool:
     return (v_var * (1.0 + v_valleys)) > (h_var * (1.0 + h_valleys) * 1.15)
 
 
+def _trim_vertical_column_frame_rules(sub_bw: np.ndarray, y0: int, y1: int) -> Tuple[int, int]:
+    """
+    Trim flat horizontal woodblock frame rules or paper-edge bars from the very top/bottom
+    of a vertical column crop without touching genuine square Tangut characters.
+    """
+    ch, cw = sub_bw.shape[:2]
+    if ch < 40 or cw < 12:
+        return y0, y1
+
+    row_active = sub_bw.sum(axis=1) > max(1, int(cw * 0.08))
+    # Collect contiguous vertical ink bands (exact row gaps so close top/bottom frame rules stay separate)
+    bands: List[Tuple[int, int]] = []
+    in_b = False
+    st = 0
+    for r in range(ch):
+        if row_active[r] and not in_b:
+            in_b = True
+            st = r
+        elif not row_active[r] and in_b:
+            in_b = False
+            bands.append((st, r))
+    if in_b:
+        bands.append((st, ch))
+
+    if len(bands) < 2:
+        return y0, y1
+
+    def _is_flat_border_band(r0: int, r1: int) -> bool:
+        bh = r1 - r0
+        if bh > max(18, int(round(cw * 0.36))):
+            return False
+        xs = np.where(sub_bw[r0:r1, :].sum(axis=0) > 0)[0]
+        if len(xs) == 0:
+            return True
+        bw_span = int(xs[-1] - xs[0] + 1)
+        return bw_span >= int(round(cw * 0.42)) and (bh / float(max(bw_span, 1))) < 0.45
+
+    top_idx = 0
+    bot_idx = len(bands) - 1
+    min_gap = 1
+
+    for _ in range(2):
+        if top_idx < bot_idx:
+            r0, r1 = bands[top_idx]
+            nxt0 = bands[top_idx + 1][0]
+            if (nxt0 - r1) >= min_gap and _is_flat_border_band(r0, r1):
+                top_idx += 1
+            else:
+                break
+
+    for _ in range(2):
+        if bot_idx > top_idx:
+            r0, r1 = bands[bot_idx]
+            prv1 = bands[bot_idx - 1][1]
+            if (r0 - prv1) >= min_gap and _is_flat_border_band(r0, r1):
+                bot_idx -= 1
+            else:
+                break
+
+    new_y0 = max(y0, y0 + bands[top_idx][0] - 4)
+    new_y1 = min(y1, y0 + bands[bot_idx][1] + 4)
+    if new_y1 - new_y0 < max(20, cw):
+        return y0, y1
+    return new_y0, new_y1
+
+
 def segment_page_lines(
     gray: np.ndarray,
     *,
@@ -141,6 +207,8 @@ def segment_page_lines(
             if len(ys) < min_band:
                 continue
             y0, y1 = max(0, int(ys[0]) - 4), min(H, int(ys[-1]) + 5)
+            # Trim thin flat horizontal paper edges / double-frame stubs at column ends
+            y0, y1 = _trim_vertical_column_frame_rules(bw_clean[y0:y1, x0:x1], y0, y1)
             ch = y1 - y0
             cw = x1 - x0
             if ch < min_band:

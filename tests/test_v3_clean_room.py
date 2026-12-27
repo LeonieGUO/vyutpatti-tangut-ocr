@@ -74,6 +74,18 @@ class TestV3CleanRoom(unittest.TestCase):
         self.assertEqual(len(seg["boxes"]), 4)
         xs = [b[0] for b in seg["boxes"]]
         self.assertEqual(xs, sorted(xs, reverse=True))
+        # Broken top/bottom horizontal frame stubs inside a column must be trimmed out of [y0, y1]
+        stub_page = np.full((520, 440), 248, dtype=np.uint8)
+        for x in (60, 150, 240, 330):
+            cv2.rectangle(stub_page, (x, 22), (x + 36, 28), 20, -1)   # broken top frame stub
+            cv2.rectangle(stub_page, (x, 492), (x + 36, 498), 20, -1) # broken bottom frame stub
+            for y in range(70, 430, 46):
+                cv2.rectangle(stub_page, (x, y), (x + 34, y + 32), 20, -1)
+        seg_stub = segment_page_lines(stub_page, vertical=True)
+        self.assertEqual(len(seg_stub["boxes"]), 4)
+        for _, y0, _, y1 in seg_stub["boxes"]:
+            self.assertGreater(y0, 45)
+            self.assertLess(y1, 475)
 
     def test_layout_v3_rejects_vertical_paper_border_shadow(self):
         # 3 real vertical text columns + 1 thick continuous dark vertical paper-edge shadow strip on the right
