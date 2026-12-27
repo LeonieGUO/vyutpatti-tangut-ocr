@@ -31,8 +31,19 @@ from .sequence_ocr import (
 )
 
 
-def prepare_line_64(gray_or_ink: np.ndarray, *, vertical: bool = False, img_h: int = 64, max_w: int = 1024) -> Optional[np.ndarray]:
-    """Normalize a line or column crop into height=64 float32 ink [0, 1] (rotating vertical 90 deg CCW)."""
+def prepare_line_64_with_meta(
+    gray_or_ink: np.ndarray,
+    *,
+    vertical: bool = False,
+    img_h: int = 64,
+    max_w: int = 1024,
+) -> Tuple[Optional[np.ndarray], Optional[Dict[str, float]]]:
+    """
+    Normalize a line or column crop into height=64 float32 ink [0, 1] (rotating vertical
+    90 deg CCW internally for CTC), and also return coordinate mapping metadata so CTC
+    frame indices map directly back onto the original unrotated reading axis (`y` for
+    vertical columns, `x` for horizontal lines).
+    """
     if gray_or_ink.dtype == np.uint8:
         bg = float(np.percentile(gray_or_ink, 90))
         if bg < 60.0:
@@ -42,23 +53,190 @@ def prepare_line_64(gray_or_ink: np.ndarray, *, vertical: bool = False, img_h: i
     else:
         ink = np.clip(gray_or_ink.astype(np.float32), 0.0, 1.0)
 
+    axis_len = int(ink.shape[0] if vertical else ink.shape[1])
     if vertical:
         ink = np.rot90(ink, k=1)
 
     ys, xs = np.nonzero(ink > 0.14)
     if len(ys) < 6:
-        return None
-    crop = ink[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1]
+        return None, None
+    xs_min = int(xs.min())
+    xs_max = int(xs.max())
+    crop = ink[ys.min() : ys.max() + 1, xs_min : xs_max + 1]
     ch, cw = crop.shape
     pad_y = max(4, int(round(ch * 0.24)))
     pad_x = max(6, int(round(ch * 0.30)))
     crop = np.pad(crop, ((pad_y, pad_y), (pad_x, pad_x)), constant_values=0.0)
+    cw_pad = int(crop.shape[1])
 
-    nw = max(16, min(max_w, int(round(crop.shape[1] * (img_h / float(crop.shape[0]))))))
+    nw = max(16, min(max_w, int(round(cw_pad * (img_h / float(crop.shape[0]))))))
     # Round width to multiple of 16 for clean stride-4 CNN alignment
     nw = ((nw + 15) // 16) * 16
     out = cv2.resize(crop, (nw, img_h), interpolation=cv2.INTER_AREA if crop.shape[0] > img_h else cv2.INTER_CUBIC)
-    return np.clip(out, 0.0, 1.0).astype(np.float32)
+    meta = {
+        "xs_min": float(xs_min),
+        "xs_max": float(xs_max),
+        "pad_x": float(pad_x),
+        "cw_pad": float(cw_pad),
+        "nw": float(nw),
+        "axis_len": float(axis_len),
+    }
+    return np.clip(out, 0.0, 1.0).astype(np.float32), meta
+
+
+def prepare_line_64(gray_or_ink: np.ndarray, *, vertical: bool = False, img_h: int = 64, max_w: int = 1024) -> Optional[np.ndarray]:
+    """Normalize a line or column crop into height=64 float32 ink [0, 1] (rotating vertical 90 deg CCW)."""
+    arr, _ = prepare_line_64_with_meta(gray_or_ink, vertical=vertical, img_h=img_h, max_w=max_w)
+    return arr
+
+
+def _ctc_viterbi_char_frames(
+    idx: np.ndarray,
+    prob: np.ndarray,
+    token_ids: List[int],
+) -> Tuple[List[Tuple[int, int, float]], float]:
+    """
+    Forced Viterbi CTC alignment of `token_ids` against top-K frame probabilities `(T, K)`.
+    Returns `([(t_start, t_end, peak_prob), ...], mean_char_prob)`.
+    """
+    if idx.ndim == 3:
+        idx = idx[0]
+        prob = prob[0]
+    T = int(idx.shape[0])
+    L = len(token_ids)
+    if T == 0 or L == 0:
+        return [], 0.0
+
+    # Extended CTC state sequence: [blank, c0, blank, c1, ..., c_{L-1}, blank]
+    S = 2 * L + 1
+    ext = [0] * S
+    for k, tid in enumerate(token_ids):
+        ext[2 * k + 1] = tid
+
+    # Build sparse per-frame log-prob lookup
+    eps = 1e-6
+    log_eps = float(np.log(eps))
+    frame_maps: List[Dict[int, float]] = []
+    for t in range(T):
+        mp: Dict[int, float] = {}
+        for j in range(idx.shape[1]):
+            cid = int(idx[t, j])
+            p = max(float(prob[t, j]), eps)
+            if cid not in mp or p > mp[cid]:
+                mp[cid] = p
+        frame_maps.append(mp)
+
+    neg_inf = -1e18
+    dp = np.full((T, S), neg_inf, dtype=np.float64)
+    bp = np.zeros((T, S), dtype=np.int32)
+
+    dp[0, 0] = float(np.log(frame_maps[0].get(0, eps)))
+    if S > 1:
+        dp[0, 1] = float(np.log(frame_maps[0].get(ext[1], eps)))
+
+    for t in range(1, T):
+        fm = frame_maps[t]
+        prev = dp[t - 1]
+        for s in range(S):
+            emit = float(np.log(fm.get(ext[s], eps))) if ext[s] in fm else log_eps
+            best_val = prev[s]
+            best_p = s
+            if s > 0 and prev[s - 1] > best_val:
+                best_val = prev[s - 1]
+                best_p = s - 1
+            if s > 1 and ext[s] != 0 and ext[s] != ext[s - 2] and prev[s - 2] > best_val:
+                best_val = prev[s - 2]
+                best_p = s - 2
+            dp[t, s] = best_val + emit
+            bp[t, s] = best_p
+
+    end_s = S - 1
+    if S > 1 and dp[T - 1, S - 2] > dp[T - 1, S - 1]:
+        end_s = S - 2
+
+    path = [0] * T
+    cur = end_s
+    for t in range(T - 1, -1, -1):
+        path[t] = cur
+        cur = int(bp[t, cur])
+
+    spans: List[Tuple[int, int, float]] = []
+    probs_out: List[float] = []
+    for k in range(L):
+        state_id = 2 * k + 1
+        frames = [t for t, st in enumerate(path) if st == state_id]
+        if frames:
+            t0, t1 = frames[0], frames[-1]
+            pk = max(frame_maps[t].get(token_ids[k], eps) for t in frames)
+        else:
+            approx = int(round((k + 0.5) * T / float(L)))
+            approx = max(0, min(T - 1, approx))
+            t0 = t1 = approx
+            pk = frame_maps[approx].get(token_ids[k], eps)
+        spans.append((t0, t1, float(pk)))
+        probs_out.append(float(pk))
+
+    mean_p = float(np.mean(probs_out)) if probs_out else 0.0
+    return spans, mean_p
+
+
+def _refine_char_pixel_spans(
+    gray_or_ink: np.ndarray,
+    frame_spans: List[Tuple[int, int, float]],
+    T: int,
+    meta: Dict[str, float],
+    *,
+    vertical: bool,
+) -> List[Tuple[int, int]]:
+    """Map CTC frame spans back onto the original unrotated reading axis and snap cuts to ink valleys."""
+    L = len(frame_spans)
+    axis_len = int(meta["axis_len"])
+    if L == 0 or T <= 0 or axis_len <= 0:
+        return []
+
+    xs_min = meta["xs_min"]
+    xs_max = meta["xs_max"]
+    pad_x = meta["pad_x"]
+    cw_pad = meta["cw_pad"]
+    nw = meta["nw"]
+
+    def _frame_to_px(t_val: float) -> float:
+        x_res = (t_val + 0.5) * (nw / float(T))
+        x_pad = x_res * (cw_pad / float(nw))
+        return xs_min + (x_pad - pad_x)
+
+    centers = [max(0.0, min(float(axis_len - 1), _frame_to_px(0.5 * (t0 + t1)))) for t0, t1, _ in frame_spans]
+    # Build 1D ink density profile along original reading axis to snap cuts cleanly into whitespace valleys
+    if gray_or_ink.dtype == np.uint8:
+        bg = float(np.percentile(gray_or_ink, 90))
+        if bg < 60.0:
+            bg = 255.0
+        ink = np.clip((bg - gray_or_ink.astype(np.float32)) / max(bg, 1.0), 0.0, 1.0)
+        ink[ink < 0.14] = 0.0
+    else:
+        ink = np.clip(gray_or_ink.astype(np.float32), 0.0, 1.0)
+    proj = ink.mean(axis=1) if vertical else ink.mean(axis=0)
+
+    # Estimate typical character pitch
+    diffs = [centers[i + 1] - centers[i] for i in range(L - 1) if centers[i + 1] > centers[i] + 4.0]
+    med_step = float(np.median(diffs)) if diffs else max(18.0, (xs_max - xs_min + 1.0) / float(L))
+    half_step = 0.55 * med_step
+
+    cuts: List[int] = [max(0, int(round(min(xs_min, centers[0] - half_step))) - 2)]
+    for i in range(L - 1):
+        mid = 0.5 * (centers[i] + centers[i + 1])
+        rad = max(3, int(round(0.28 * max(centers[i + 1] - centers[i], 8.0))))
+        lo = max(int(round(centers[i])) + 2, int(round(mid)) - rad)
+        hi = min(int(round(centers[i + 1])) - 2, int(round(mid)) + rad)
+        if hi > lo:
+            cut = lo + int(np.argmin(proj[lo : hi + 1]))
+        else:
+            cut = int(round(mid))
+        cut = max(cuts[-1] + 4, min(axis_len - 1, cut))
+        cuts.append(cut)
+    cuts.append(min(axis_len, int(round(max(xs_max + 1, centers[-1] + half_step))) + 2))
+
+    return [(max(0, cuts[i]), min(axis_len, max(cuts[i] + 4, cuts[i + 1]))) for i in range(L)]
 
 
 class VyutpattiLineV3:
@@ -137,3 +315,44 @@ class VyutpattiLineV3:
     def recognize_line(self, gray_or_ink: np.ndarray, *, script: str = "auto", vertical: bool = False) -> str:
         cands = self.recognize_topk(gray_or_ink, script=script, vertical=vertical, top_k=1)
         return cands[0][0] if cands else ""
+
+    def recognize_with_alignment(
+        self,
+        gray_or_ink: np.ndarray,
+        *,
+        script: str = "auto",
+        vertical: bool = False,
+        beam_size: int = 12,
+    ) -> Dict:
+        """
+        Recognize a line/column and also return mean per-character CTC confidence and
+        valley-refined upright pixel spans `[(p0, p1), ...]` along the original unrotated
+        reading axis (`y` for vertical columns, `x` for horizontal lines).
+        """
+        x, meta = prepare_line_64_with_meta(gray_or_ink, vertical=vertical, img_h=self.img_h)
+        if x is None or meta is None:
+            return {"text": "", "score": 0.0, "char_spans": [], "char_probs": []}
+        idx, prob = self.sess.run(None, {"image": x[None, None]})
+        allowed = {
+            "auto": self.all_ids,
+            "tangut": self.tangut_ids,
+            "ipa": self.ipa_ids,
+            "rhyme": self.rhyme_ids,
+            "iast": self.iast_ids,
+            "leipzig": self.tag_ids,
+        }.get(script, self.all_ids)
+        raw = constrained_ctc_beam(idx, prob, self.charset, allowed, beam_size=beam_size, top_k=2)
+        if not raw or not raw[0][0]:
+            return {"text": "", "score": 0.0, "char_spans": [], "char_probs": []}
+
+        text = raw[0][0]
+        token_ids = [self.c2i.get(ch, 0) for ch in text]
+        frame_spans, mean_p = _ctc_viterbi_char_frames(idx, prob, token_ids)
+        T = int(idx.shape[1] if idx.ndim == 3 else idx.shape[0])
+        char_spans = _refine_char_pixel_spans(gray_or_ink, frame_spans, T, meta, vertical=vertical)
+        return {
+            "text": text,
+            "score": round(float(mean_p), 4),
+            "char_spans": char_spans,
+            "char_probs": [round(float(p), 4) for _, _, p in frame_spans],
+        }
