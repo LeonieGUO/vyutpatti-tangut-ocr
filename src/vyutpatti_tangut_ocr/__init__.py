@@ -6,6 +6,9 @@ __version__ = "3.2.0"
 __all__ = [
     "__version__",
     "default_ocr_home",
+    "TeXConfig",
+    "export_page_results_to_tex",
+    "markdown_to_tex",
     "VyutpattiBiLMV3",
     "VyutpattiDocVLMv3",
     "VyutpattiGlyphV3",
@@ -16,6 +19,10 @@ __all__ = [
 
 
 def __getattr__(name: str):
+    if name in ("TeXConfig", "export_page_results_to_tex", "markdown_to_tex"):
+        from . import tex_exporter
+
+        return getattr(tex_exporter, name)
     if name == "VyutpattiBiLMV3":
         from .bilm_v3 import VyutpattiBiLMV3
 
