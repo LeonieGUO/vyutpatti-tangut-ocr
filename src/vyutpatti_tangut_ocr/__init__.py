@@ -1,7 +1,7 @@
-"""Vyutpatti-Tangut-OCR v3.2: Clean-Room Multi-Script, Real-PDF Round-Trip & Historical Tangut OCR Suite."""
+"""Vyutpatti-Tangut-OCR v3.3: Clean-Room Multi-Script, Border-Robust Historical Manuscript & Real-PDF Tangut OCR Suite."""
 from __future__ import annotations
 
-__version__ = "3.2.0"
+__version__ = "3.3.0"
 
 __all__ = [
     "__version__",
