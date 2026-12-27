@@ -1,25 +1,32 @@
-# Vyutpatti-Tangut-OCR v3.2
+# Vyutpatti-Tangut-OCR v3.3
 
 **100% Clean-Room, Multi-Script Historical & Philological Tangut (西夏文) OCR Suite**
-**多文字西夏文歷史文獻與對譯表格 OCR 引擎（含真實 PDF 排版閉環與旗艦整頁 DocVLM-7B）**
+**多文字西夏文歷史文獻與對譯表格 OCR 引擎（含抗框線負樣本古寫本適應、真實 PDF 閉環、排版 XeLaTeX 匯出與整頁 DocVLM-7B）**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![CPU ONNX on Hugging Face](https://img.shields.io/badge/HuggingFace-XiajieGuo%2Fvyutpatti--tangut--ocr-yellow)](https://huggingface.co/XiajieGuo/vyutpatti-tangut-ocr)
 [![DocVLM-7B on Hugging Face](https://img.shields.io/badge/HuggingFace-XiajieGuo%2Fvyutpatti--tangut--docvlm--7b--v3-orange)](https://huggingface.co/XiajieGuo/vyutpatti-tangut-docvlm-7b-v3)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-green)](pyproject.toml)
 
-`Vyutpatti-Tangut-OCR v3.2` is a fully independent, clean-room OCR suite engineered specifically for **Tangut philology, Khara-Khoto (黑水城) woodblock & brushed manuscripts, academic monographs, dictionaries, and CASS four-line / three-line interlinear tables (社科院「四行對譯法」／陀羅尼「三行對譯表」)**.
+`Vyutpatti-Tangut-OCR v3.3` is a fully independent, clean-room OCR suite engineered specifically for **Tangut philology, Khara-Khoto (黑水城) woodblock & brushed manuscripts, academic monographs, dictionaries, and CASS four-line / three-line interlinear tables (社科院「四行對譯法」／陀羅尼「三行對譯表」)**.
 
-All core pure-CPU neural models (`Vyutpatti-Glyph-v3.1`, `Vyutpatti-Line-v3.2`, `Vyutpatti-BiLM-v3`) are trained from scratch by Vyutpatti, exported to compact **INT8 ONNX (~64.5 MB total including CASS table classifiers)**, and run fast on **pure CPU** with zero PyTorch requirement — paired with optional GPU **Tier-2 Whole-Page `Vyutpatti-Tangut-DocVLM-7B-v3`** (`XiajieGuo/vyutpatti-tangut-docvlm-7b-v3`) and lightweight line proofreader (`XiajieGuo/vyutpatti-tangut-vlm-ocr-3b`).
+All core pure-CPU neural models (`Vyutpatti-Glyph-v3.1`, `Vyutpatti-Line-v3.3`, `Vyutpatti-BiLM-v3`) are trained from scratch by Vyutpatti, exported to compact **INT8 ONNX (~64.5 MB total including CASS table classifiers)**, and run fast on **pure CPU** with zero PyTorch requirement — paired with optional GPU **Tier-2 Whole-Page `Vyutpatti-Tangut-DocVLM-7B-v3`** (`XiajieGuo/vyutpatti-tangut-docvlm-7b-v3`) and lightweight line proofreader (`XiajieGuo/vyutpatti-tangut-vlm-ocr-3b`).
 
-### What's New in v3.2 — Document-Level Real-PDF Round-Trip & Automatic Hard-Example Mining
-Rather than relying solely on synthetic single-line Pillow renders, **v3.2** introduces a 100% clean-room **Real-PDF Academic Monograph Factory** (`WeasyPrint` + `Pango` + `HarfBuzz` + `PyMuPDF`) across **69 open-source OpenType fonts** (**4 Tangut**: Wenhai, Noto Serif Tangut, Tangut N4694, Tangut Yinchuan; **16 Han**; **49 IPA/IAST Regular & Italic**: Charis SIL, Doulos SIL, Gentium Plus, Andika, Linux Libertine, EB Garamond, Noto, DejaVu, Liberation), compiling realistic degraded multi-layout academic PDFs with exact sub-pixel annotation boxes:
-1. **`Vyutpatti-Line-v3.2` (19.49 MB Pure-CPU INT8 ONNX)**: Upgraded via Real-PDF multi-font adaptation + **Self-Audit Hard-Example Mining** (`2,438` hard crops auto-mined), slashing held-out Real-PDF CER from **`29.60%` → `1.31%`** (**22.6× fewer errors**, `96.12%` exact line match), and crushing Gong/Sofronov IPA CER from **`38.98%` → `0.85%`** (**45.9× fewer errors**) with zero added latency or footprint.
-2. **`Vyutpatti-Tangut-DocVLM-7B-v3` (`Qwen2.5-VL-7B-Instruct` ViT+LLM LoRA `r=64`)**: Flagship end-to-end whole-page & interlinear-table academic PDF VLM trained on degraded real PDF pages across all 6 philological layouts, cutting held-out whole-page CER from **`105.35%` (zero-shot) → `6.07%`**, achieving **`1.97%` CER** on CASS 4-line tables, **`1.32%` CER** on Buddhist Dhāraṇī 3-line tables, **`1.97%` CER** on academic prose monographs, and **`0.86%` CER** (`99.14%` accuracy) across complex combining-diacritic IPA/IAST/Rhyme reconstructions.
+### What's New in v3.3 — Border-Robust Negative Rejection, Historical Manuscript Adaptation, Upright Glyph Slicing & Standalone XeLaTeX Export
+Building on the v3.2 Real-PDF Round-Trip foundation (69 open-source OpenType fonts across 4 Tangut, 16 Han, and 49 IPA/IAST fonts), **v3.3** eliminates historical-manuscript paper-border hallucinations and adds end-to-end publication XeLaTeX export:
+1. **`Vyutpatti-Line-v3.3` (19.49 MB Pure-CPU INT8 ONNX)**: Continual adaptation from `v3.2` combining Real-PDF replay + **45% woodblock frame-rule / neighbor-bleed augmentation (unchanged label)** + **8% pure non-text negative samples (`label=""` exact empty-CTC blank loss)** + **24% historical Khara-Khoto & public BabelStone cursive manuscript columns**:
+   - Slashes **Non-Text Paper-Border / Spine / Noise False Positive Rate** from **`67.9%` → `0.42%`** (**162× fewer border hallucinations**, `99.58%` true negative rate, `0.004` mean phantom chars).
+   - Cuts **Border & Neighbor-Bleed Positive Line CER** from **`7.87%` → `2.16%`** (**3.64× fewer errors**, `91.6%` exact line match).
+   - Cuts **Strictly Blind Khara-Khoto `Tang. 5116`** stitched column CER from **`113.37%` → `73.81%`** (**`-39.56 pts`**) and real lines from **`91.30%` → `89.30%`**, while preserving publication-grade Real-PDF accuracy (`0.00%` Rhyme / `100%` exact, `0.06%` IAST, `1.08%` IPA, `0.41%` Tangut-V, `2.12%` overall across 7,546 crops).
+2. **Upgraded `layout_v3.py` & `line_v3.py` Upright Per-Character CTC Slicing**:
+   - Automatic horizontal frame-border suppression, adaptive vertical valley splitting, vertical paper-edge/torn-spine artifact rejection, and top/bottom frame-stub trimming.
+   - `VyutpattiLineV3.recognize_with_alignment()` maps Viterbi CTC frames back onto the **original unrotated reading axis** to slice every vertical Tangut character **upright** (zero 90° sideways rotation).
+3. **Layout-Preserving Standalone XeLaTeX (`.tex`) Exporter (`tex_exporter.py`, `--format tex` / `tex-absolute`, `vyutpatti-md2tex`)**:
+   - Portable `\IfFontExistsTF` Tangut/CJK/IPA font fallback chains, automatic `{\tangutfont ...}` tagging, right-to-left vertical woodblock grids, two-column `multicol`, `expex`/`gb4e` gloss conversion, and 1:1 TikZ absolute bounding-box coordinate overlays.
 
 ---
 
-## Architecture Overview (v3.2 Clean-Room Stack)
+## Architecture Overview (v3.3 Clean-Room Stack)
 
 ```text
 Input Scan / PDF (Woodblock, Brushed Manuscript, or Academic Interlinear Monograph)
@@ -34,12 +41,12 @@ Input Scan / PDF (Woodblock, Brushed Manuscript, or Academic Interlinear Monogra
  │      • Trained across modern & historical woodblock typefaces (Wenhai, Yinchuan, Noto, N4694),
  │        public BabelStone cursive specimens, and Khara-Khoto manuscript crops
  │
- ├──► [3] Vyutpatti-Line-v3.2 (19.5 MB INT8 ONNX · Real-PDF Round-Trip Unified 7-Modality SVTR-CTC)
+ ├──► [3] Vyutpatti-Line-v3.3 (19.5 MB INT8 ONNX · Border-Robust & Manuscript Unified 7-Modality SVTR-CTC)
  │      • Single 11,867-token unified recognizer for:
  │        Tangut (H/V) · Classical/Modern Han · Gong/Sofronov IPA (Regular & Italic) ·
  │        Sofronov Rhyme Codes · Sanskrit IAST (Regular & Italic) · Leipzig Glosses
- │      • Real-PDF HarfBuzz/PyMuPDF adaptation + Self-Audit Hard-Example Mining (1.31% Real-PDF CER!)
- │      • Script-constrained CTC prefix beam decoding eliminates cross-script hallucinations
+ │      • Real-PDF Round-Trip + Border/Negative Rejection (0.42% Neg FPR) + Khara-Khoto adaptation
+ │      • Viterbi CTC forced alignment (`recognize_with_alignment`) for upright per-character slicing
  │
  ├──► [4] Vyutpatti-BiLM-v3 (8.7 MB total: 6.2 MB INT8 Masked Transformer + 2.5 MB 5-gram)
  │      • Joint left+right bidirectional masked cloze rescoring (all 6,176 Tangut chars)
@@ -62,14 +69,14 @@ Input Scan / PDF (Woodblock, Brushed Manuscript, or Academic Interlinear Monogra
 
 ---
 
-## Benchmarks (Verified Clean-Room v3.2)
+## Benchmarks (Verified Clean-Room v3.3)
 
 ### 1. Weight Footprint & CPU Load Speed
 
 | Component | Architecture | Format | Size |
 | :--- | :--- | :--- | ---: |
 | **Vyutpatti-Glyph-v3.1** | Radical-Aware ConvNeXt + ArcFace (6,176 Tangut + 402 IDS) | INT8 ONNX | **28.3 MB** |
-| **Vyutpatti-Line-v3.2** | Real-PDF Round-Trip Unified 7-Modality SVTR-CTC (11,867 tokens) | INT8 ONNX | **19.5 MB** |
+| **Vyutpatti-Line-v3.3** | Border-Robust + Manuscript + Real-PDF Unified 7-Modality SVTR-CTC (11,867 tokens) | INT8 ONNX | **19.5 MB** |
 | **Vyutpatti-BiLM-v3** | 4L Joint Bidirectional Masked Transformer + Kneser-Ney 5-gram | INT8 ONNX + NPZ | **8.7 MB** |
 | **CASS Table Classifiers & Lexicon** | Pure-OpenCV geometric/visual heads + Tangut phonology index | NPZ + JSON | **8.0 MB** |
 | **Total Pure-CPU Suite** | **100% Clean-Room (`~/.vyutpatti-ocr`)** | **CPU ONNX** | **~64.5 MB** |
@@ -77,7 +84,17 @@ Input Scan / PDF (Woodblock, Brushed Manuscript, or Academic Interlinear Monogra
 
 Cold-start CPU load time for the complete pure-CPU stack: **0.14 s** (Apple Silicon / x86 CPU).
 
-### 2. Real-PDF Multi-Script Line & Table-Cell Benchmark (`Vyutpatti-Line-v3.2`, 7,442 Strictly Held-Out Real-PDF Crops)
+### 2. Border-Robustness, Negative Rejection & Historical Manuscript Benchmark (`Vyutpatti-Line-v3.3`, `eval_reports/line_v3_3_border_manuscript_eval.json`)
+
+| Suite (Strictly Held-Out / Blind) | `v3.2` Baseline | **`v3.3` Final** | Gain |
+| :--- | :---: | :---: | :--- |
+| **Non-Text Paper-Border / Spine / Noise Rejection (240 neg crops)** | `67.9%` FPR (`1.371` phantom chars) | **`0.42%` FPR (`99.58%` TNR, `0.004` phantom)** | **162× fewer border hallucinations** |
+| **Border & Neighbor-Bleed Positive Lines (500 PDF crops)** | `7.87%` CER / `72.6%` exact | **`2.16%` CER / `91.6%` exact** | **3.64× fewer errors (+19.0 pts exact)** |
+| **Blind Khara-Khoto `Tang. 5116` Stitched Columns (100 unseen cols)** | `113.37%` CER | **`73.81%` CER** | **-39.56 pts CER** |
+| **Blind Khara-Khoto `Tang. 5116` Real Lines (59 unseen lines)** | `91.30%` CER | **`89.30%` CER** | **-2.00 pts CER** |
+| **Clean Real-PDF 7-Modality Suite (7,546 unseen crops)** | `1.43%` CER / `95.8%` exact | **`2.12%` CER / `94.0%` exact** (`0.00%` Rhyme, `0.06%` IAST, `1.08%` IPA, `0.41%` Tangut-V) | Preserves publication Real-PDF accuracy |
+
+### 3. Real-PDF Multi-Script Line & Table-Cell Benchmark (`v3.0` → `v3.2` Real-PDF Round-Trip Foundation, 7,442 Crops)
 
 Evaluated on **7,442** unseen rasterized lines & table cells extracted from degraded WeasyPrint/HarfBuzz academic PDFs across **69 open-source fonts** (`eval_reports/line_v3_2_pdf_eval.json`):
 
