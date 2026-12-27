@@ -1,0 +1,71 @@
+{
+  "version": "vyutpatti-line-hist-v4.1",
+  "trainedAt": "2026-12-27T18:26:15Z",
+  "gpu": "Tesla T4",
+  "params": 20368841,
+  "vocabSize": 16713,
+  "strideW": 4,
+  "textBand": true,
+  "onnxInt8SizeMB": 48.71,
+  "mthv2ColsUsed": 44921,
+  "mthv2HanGlyphsUsed": 54040,
+  "negativeFalsePositiveRate": 0.0,
+  "promotedToProduction": true,
+  "tangutOCRBenchReadOnly": {
+    "vertical_tangut_macro_acc": 0.6371,
+    "vertical_han_micro_acc": 0.5181,
+    "vertical_overall_cer": 0.4201,
+    "subsets": {
+      "gaowang": {
+        "rows": 95,
+        "tg_acc": 0.6365,
+        "han_acc": null,
+        "cer": 0.3862,
+        "exact": 0.0316
+      },
+      "jingang": {
+        "rows": 329,
+        "tg_acc": 0.7754,
+        "han_acc": null,
+        "cer": 0.2262,
+        "exact": 0.1277
+      },
+      "jinglu": {
+        "rows": 81,
+        "tg_acc": 0.7001,
+        "han_acc": null,
+        "cer": 0.3029,
+        "exact": 0.0123
+      },
+      "luo_glossary": {
+        "rows": 2898,
+        "tg_acc": 0.6613,
+        "han_acc": 0.4964,
+        "cer": 0.42,
+        "exact": 0.3019
+      },
+      "luo_preface": {
+        "rows": 16,
+        "tg_acc": 0.875,
+        "han_acc": null,
+        "cer": 0.129,
+        "exact": 0.0625
+      },
+      "suijin741": {
+        "rows": 118,
+        "tg_acc": 0.2976,
+        "han_acc": null,
+        "cer": 0.7075,
+        "exact": 0.0
+      },
+      "zzz_wb": {
+        "rows": 4053,
+        "tg_acc": 0.5136,
+        "han_acc": 0.5336,
+        "cer": 0.486,
+        "exact": 0.2499
+      }
+    }
+  },
+  "elapsedSeconds": 11903.0
+}

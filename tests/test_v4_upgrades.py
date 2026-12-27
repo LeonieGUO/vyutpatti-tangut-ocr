@@ -105,6 +105,24 @@ class TestV4Upgrades(unittest.TestCase):
         self.assertEqual(len(mined["disagreements"]), 1)
         self.assertEqual(mined["disagreements"][0]["edit_distance"], 1)
 
+    def test_text_band_strips_thin_margin_ruling_line(self) -> None:
+        from vyutpatti_tangut_ocr.line_v3 import prepare_line_64_with_meta
+
+        # Vertical column (H=300, W=120) with characters in x=35..85 and a thin ruling line at x=4
+        col = np.full((300, 120), 235, dtype=np.uint8)
+        cv2.line(col, (4, 10), (4, 290), 40, thickness=2)
+        for y in range(20, 270, 50):
+            cv2.rectangle(col, (36, y), (84, y + 36), 30, -1)
+
+        arr_std, _ = prepare_line_64_with_meta(col, vertical=True, img_h=96, text_band=False)
+        arr_tb, _ = prepare_line_64_with_meta(col, vertical=True, img_h=96, text_band=True)
+        self.assertIsNotNone(arr_std)
+        self.assertIsNotNone(arr_tb)
+        # Text-band mode should keep characters markedly taller inside the 96px frame than raw min/max
+        h_std = int(((arr_std > 0.25).mean(axis=1) > 0.10).sum())
+        h_tb = int(((arr_tb > 0.25).mean(axis=1) > 0.10).sum())
+        self.assertGreater(h_tb, h_std + 8)
+
 
 if __name__ == "__main__":
     unittest.main()
