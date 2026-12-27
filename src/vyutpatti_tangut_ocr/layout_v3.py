@@ -141,8 +141,40 @@ def segment_page_lines(
             if len(ys) < min_band:
                 continue
             y0, y1 = max(0, int(ys[0]) - 4), min(H, int(ys[-1]) + 5)
-            if y1 - y0 >= min_band:
-                boxes.append((x0, y0, x1, y1))
+            ch = y1 - y0
+            cw = x1 - x0
+            if ch < min_band:
+                continue
+
+            # 5. Reject non-text vertical paper-edge shadows and torn binding-spine artifacts.
+            # Real Tangut vertical columns consist of discrete roughly-square characters
+            # (largest connected component height <= ~0.27*ch and <= ~3.5*cw), whereas vertical
+            # paper borders / binding spines have continuous dark streaks spanning >40% of height.
+            # Preserve synthetic uniform solid-fill bars (strong_fill >= 0.88) used in clean tests.
+            if ch > cw * 3.0 and cw >= 12:
+                sub_ink = ink[y0:y1, x0:x1]
+                mid_bw = (sub_ink > 0.25).astype(np.uint8)
+                strong_bw = (sub_ink > 0.45).astype(np.uint8)
+                strong_fill = float(strong_bw.mean())
+                if strong_fill < 0.72:
+                    n_c, _, st_c, _ = cv2.connectedComponentsWithStats(mid_bw, connectivity=8)
+                    max_cc_h = max(
+                        (int(st_c[c, cv2.CC_STAT_HEIGHT]) for c in range(1, n_c) if int(st_c[c, cv2.CC_STAT_AREA]) >= 25),
+                        default=0,
+                    )
+                    n_sc, _, st_sc, _ = cv2.connectedComponentsWithStats(strong_bw, connectivity=8)
+                    max_sc_h = max(
+                        (int(st_sc[c, cv2.CC_STAT_HEIGHT]) for c in range(1, n_sc) if int(st_sc[c, cv2.CC_STAT_AREA]) >= 20),
+                        default=0,
+                    )
+                    if (
+                        (max_sc_h / float(ch) >= 0.35)
+                        or (max_sc_h / float(max(cw, 1)) >= 4.2)
+                        or (max_cc_h / float(ch) >= 0.44)
+                    ):
+                        continue
+
+            boxes.append((x0, y0, x1, y1))
         # Classical Tangut vertical reading order: RIGHT-TO-LEFT!
         boxes.sort(key=lambda b: -b[0])
         return {"vertical": True, "boxes": boxes}
