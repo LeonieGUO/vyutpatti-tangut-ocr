@@ -36,9 +36,11 @@ vlm = [
 [project.scripts]
 vyutpatti-ocr = "vyutpatti_tangut_ocr.engine_v3:main"
 vyutpatti-table-ocr = "vyutpatti_tangut_ocr.cass_table_ocr:main"
+vyutpatti-md2tex = "vyutpatti_tangut_ocr.tex_exporter:main"
 vyutpatti-ocr-download = "vyutpatti_tangut_ocr.download_weights:main"
 vyutpatti-tangut-ocr = "vyutpatti_tangut_ocr.engine_v3:main"
 vyutpatti-tangut-table-ocr = "vyutpatti_tangut_ocr.cass_table_ocr:main"
+vyutpatti-tangut-md2tex = "vyutpatti_tangut_ocr.tex_exporter:main"
 vyutpatti-tangut-download = "vyutpatti_tangut_ocr.download_weights:main"
 
 [tool.setuptools.packages.find]

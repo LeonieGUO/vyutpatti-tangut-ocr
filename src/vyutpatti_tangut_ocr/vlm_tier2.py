@@ -202,6 +202,27 @@ class VyutpattiVLMTier2:
         gen = out_ids[0, inputs["input_ids"].shape[1] :]
         return self.processor.decode(gen, skip_special_tokens=True).strip()
 
+    def read_page_tex(
+        self,
+        image: np.ndarray | Image.Image,
+        *,
+        mode: str = "auto",
+        custom_prompt: Optional[str] = None,
+        max_new_tokens: int = 896,
+        standalone: bool = True,
+        config: Optional["TeXConfig"] = None,
+    ) -> str:
+        """Transcribe an entire academic Tangut PDF page directly into layout-preserving XeLaTeX (`.tex`)."""
+        from .tex_exporter import markdown_to_tex
+
+        md = self.read_page_markdown(
+            image,
+            mode=mode,
+            custom_prompt=custom_prompt,
+            max_new_tokens=max_new_tokens,
+        )
+        return markdown_to_tex(md, layout=mode, standalone=standalone, config=config)
+
 
 class VyutpattiDocVLMv3(VyutpattiVLMTier2):
     """Convenience wrapper defaulting to flagship whole-page `XiajieGuo/vyutpatti-tangut-docvlm-7b-v3`."""

@@ -787,6 +787,39 @@ def export_latex_gb4e(pages_results: List[Dict]) -> str:
     return "\n\n".join(blocks)
 
 
+def export_latex_standalone(
+    pages_results: List[Dict],
+    *,
+    gloss_pkg: str = "expex",
+    config: Optional["TeXConfig"] = None,
+) -> str:
+    """Export CASS interlinear tables as a complete, directly compilable XeLaTeX document."""
+    from .tex_exporter import TeXConfig, tag_tangut_in_latex_fragment, wrap_standalone_tex
+
+    pkg = gloss_pkg if gloss_pkg in ("expex", "gb4e") else "expex"
+    frag = export_latex_gb4e(pages_results) if pkg == "gb4e" else export_latex_expex(pages_results)
+    cfg = config or TeXConfig(gloss_pkg=pkg)
+    if cfg.gloss_pkg != pkg:
+        cfg = TeXConfig(
+            title=cfg.title,
+            author=cfg.author,
+            tangut_font=cfg.tangut_font,
+            cjk_font=cfg.cjk_font,
+            main_font=cfg.main_font,
+            gloss_pkg=pkg,
+            include_tikz=cfg.include_tikz,
+            include_multicol=cfg.include_multicol,
+            include_booktabs=cfg.include_booktabs,
+            paper=cfg.paper,
+            margin=cfg.margin,
+            font_size=cfg.font_size,
+            wrap_tangut=cfg.wrap_tangut,
+        )
+    if cfg.wrap_tangut:
+        frag = tag_tangut_in_latex_fragment(frag)
+    return wrap_standalone_tex(frag, config=cfg)
+
+
 def export_audit_html(pages_results: List[Dict]) -> str:
     rows_html = []
     counts = {"green": 0, "yellow": 0, "red": 0}
@@ -857,7 +890,13 @@ def main() -> None:
     ap.add_argument("--pdf", type=Path, help="Input PDF path")
     ap.add_argument("--pages", default="", help="PDF page range (e.g. 1-5)")
     ap.add_argument("--dpi", type=int, default=200)
-    ap.add_argument("--format", choices=("gloss", "expex", "gb4e", "json"), default="gloss")
+    ap.add_argument("--format", choices=("gloss", "expex", "gb4e", "tex", "json"), default="gloss")
+    ap.add_argument("--gloss-pkg", choices=("expex", "gb4e"), default="expex", help="LaTeX gloss package for `--format tex`")
+    ap.add_argument("--standalone", action="store_true", help="Wrap `--format expex`/`gb4e` in a full compilable XeLaTeX preamble")
+    ap.add_argument("--tangut-font", default="BabelStone Tangut Wenhai")
+    ap.add_argument("--cjk-font", default="Noto Serif CJK SC")
+    ap.add_argument("--main-font", default="Charis SIL")
+    ap.add_argument("--title", default="")
     ap.add_argument("--out", type=Path, help="Write primary output to file")
     ap.add_argument("--audit-html", type=Path, help="Write interactive Red/Yellow/Green QA audit HTML")
     ap.add_argument("--no-deskew", action="store_true")
@@ -905,10 +944,23 @@ def main() -> None:
 
     if args.format == "gloss":
         output_text = export_leipzig_gloss(results)
-    elif args.format == "expex":
-        output_text = export_latex_expex(results)
-    elif args.format == "gb4e":
-        output_text = export_latex_gb4e(results)
+    elif args.format in ("expex", "gb4e", "tex"):
+        if args.format == "tex" or args.standalone:
+            from .tex_exporter import TeXConfig
+
+            pkg = args.format if args.format in ("expex", "gb4e") else args.gloss_pkg
+            cfg = TeXConfig(
+                title=args.title,
+                tangut_font=args.tangut_font,
+                cjk_font=args.cjk_font,
+                main_font=args.main_font,
+                gloss_pkg=pkg,
+            )
+            output_text = export_latex_standalone(results, gloss_pkg=pkg, config=cfg)
+        elif args.format == "expex":
+            output_text = export_latex_expex(results)
+        else:
+            output_text = export_latex_gb4e(results)
     else:
         output_text = json.dumps(results, ensure_ascii=False, indent=2)
 

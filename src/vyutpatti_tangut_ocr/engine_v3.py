@@ -148,19 +148,118 @@ class VyutpattiOCREngine:
         return self.bilm.restore_lacunae(text, top_k=top_k)
 
 
+def _parse_page_range(spec: str, total: int) -> List[int]:
+    if not spec:
+        return list(range(1, total + 1))
+    out: List[int] = []
+    for part in spec.split(","):
+        part = part.strip()
+        if "-" in part:
+            a, b = map(int, part.split("-"))
+            out.extend(range(max(1, a), min(total, b) + 1))
+        else:
+            p = int(part)
+            if 1 <= p <= total:
+                out.append(p)
+    return sorted(set(out))
+
+
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Vyutpatti-Tangut-OCR v3.0 Clean-Room CLI")
+    ap = argparse.ArgumentParser(description="Vyutpatti-Tangut-OCR v3.2 Clean-Room CLI")
     ap.add_argument("images", nargs="*", type=Path, help="Input line, page, or glyph image(s)")
+    ap.add_argument("--pdf", type=Path, default=None, help="Input PDF path (for `--mode page` or `--docvlm`)")
+    ap.add_argument("--pages", default="", help="PDF page range (e.g. 1-5,8)")
+    ap.add_argument("--dpi", type=int, default=200, help="PDF rasterization DPI (default: 200)")
     ap.add_argument("--mode", choices=("page", "line", "glyph", "glyph-seq", "restore"), default="page")
     ap.add_argument("--script", choices=("auto", "tangut", "ipa", "rhyme", "iast", "leipzig"), default="auto")
     ap.add_argument("--direction", choices=("auto", "h", "v"), default="auto")
     ap.add_argument("--cursive-boost", type=float, default=0.0, help="ArcFace cursive prototype fusion boost")
     ap.add_argument("--restore-text", default="", help="Tangut string with lacuna `□` for `--mode restore`")
     ap.add_argument("--vlm-model", default=None, help="Optional GPU Tier-2 VLM model ID (e.g. XiajieGuo/vyutpatti-tangut-vlm-ocr-3b)")
+    ap.add_argument("--docvlm", action="store_true", help="Use GPU whole-page Vyutpatti-Tangut-DocVLM-7B-v3 (supports Markdown & XeLaTeX output)")
+    ap.add_argument("--docvlm-model", default=None, help="Override DocVLM model ID/path (default: XiajieGuo/vyutpatti-tangut-docvlm-7b-v3)")
+    ap.add_argument(
+        "--docvlm-mode",
+        choices=("auto", "cass4", "dharani3", "monograph", "dictionary", "vertical"),
+        default="auto",
+        help="Layout prompt preset for `--docvlm`",
+    )
+    ap.add_argument(
+        "--format",
+        choices=("auto", "text", "json", "tex", "tex-absolute", "markdown"),
+        default="auto",
+        help="Output format (`tex` = layout-preserving XeLaTeX flow, `tex-absolute` = 1:1 TikZ bbox overlay)",
+    )
+    ap.add_argument("--snippet", action="store_true", help="For `--format tex`/`tex-absolute`, omit XeLaTeX preamble")
+    ap.add_argument("--gloss-pkg", choices=("expex", "gb4e"), default="expex")
+    ap.add_argument("--tangut-font", default="BabelStone Tangut Wenhai")
+    ap.add_argument("--cjk-font", default="Noto Serif CJK SC")
+    ap.add_argument("--main-font", default="Charis SIL")
+    ap.add_argument("--title", default="")
     ap.add_argument("--ocr-home", type=Path, default=None, help="Model directory (default: ~/.vyutpatti-ocr)")
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--out", type=Path, default=None)
     args = ap.parse_args()
+
+    fmt = args.format
+    if fmt == "auto" and args.out is not None:
+        suf = args.out.suffix.lower()
+        if suf == ".tex":
+            fmt = "tex"
+        elif suf == ".md":
+            fmt = "markdown"
+        elif suf == ".json":
+            fmt = "json"
+
+    # Whole-page GPU DocVLM path (Markdown or layout-preserving XeLaTeX)
+    if args.docvlm or args.docvlm_model:
+        from PIL import Image
+        from .tex_exporter import TeXConfig, markdown_to_tex
+        from .vlm_tier2 import DEFAULT_DOCVLM_MODEL, VyutpattiDocVLMv3
+
+        docvlm = VyutpattiDocVLMv3(args.docvlm_model or DEFAULT_DOCVLM_MODEL)
+        page_imgs: List[tuple[str, Image.Image]] = []
+        for p in args.images:
+            page_imgs.append((p.name, Image.open(p).convert("RGB")))
+        if args.pdf:
+            import pymupdf
+
+            with pymupdf.open(str(args.pdf)) as doc:
+                for pno in _parse_page_range(args.pages, len(doc)):
+                    pix = doc[pno - 1].get_pixmap(dpi=args.dpi, colorspace=pymupdf.csRGB)
+                    pil = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+                    page_imgs.append((f"{args.pdf.name}#p{pno}", pil))
+
+        md_pages: List[str] = []
+        for src_name, pil in page_imgs:
+            md_txt = docvlm.read_page_markdown(pil, mode=args.docvlm_mode)
+            md_pages.append(f"<!-- {src_name} -->\n{md_txt}")
+        combined_md = "\n\n---\n\n".join(md_pages)
+
+        if fmt in ("tex", "tex-absolute"):
+            cfg = TeXConfig(
+                title=args.title,
+                tangut_font=args.tangut_font,
+                cjk_font=args.cjk_font,
+                main_font=args.main_font,
+                gloss_pkg=args.gloss_pkg,
+            )
+            rendered = markdown_to_tex(
+                combined_md,
+                layout=args.docvlm_mode,
+                standalone=not args.snippet,
+                config=cfg,
+            )
+        else:
+            rendered = combined_md
+
+        if args.out:
+            args.out.parent.mkdir(parents=True, exist_ok=True)
+            args.out.write_text(rendered, encoding="utf-8")
+            print(f"Wrote {fmt if fmt != 'auto' else 'markdown'} output -> {args.out}")
+        else:
+            print(rendered)
+        return
 
     eng = VyutpattiOCREngine(ocr_home=args.ocr_home, threads=args.threads, vlm_model=args.vlm_model)
     vert = {"auto": None, "v": True, "h": False}[args.direction]
@@ -174,24 +273,67 @@ def main() -> None:
         out_obj = eng.read_glyph_sequence(crops, cursive_boost=args.cursive_boost)
         print(out_obj["text"])
     else:
+        inputs: List[tuple[str, np.ndarray]] = [(str(p), imread_gray(p)) for p in args.images]
+        if args.pdf:
+            import pymupdf
+
+            with pymupdf.open(str(args.pdf)) as doc:
+                for pno in _parse_page_range(args.pages, len(doc)):
+                    pix = doc[pno - 1].get_pixmap(dpi=args.dpi, colorspace=pymupdf.csGRAY)
+                    gray = np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width).copy()
+                    inputs.append((f"{args.pdf.name}#p{pno}", gray))
+
         results = []
-        for p in args.images:
-            g = imread_gray(p)
+        for src_label, g in inputs:
             if args.mode == "glyph":
                 r = eng.read_glyph(g, cursive_boost=args.cursive_boost)
-                print(" ".join(c for c, _ in r["candidates"][:10]))
+                if fmt in ("auto", "text"):
+                    print(" ".join(c for c, _ in r["candidates"][:10]))
             elif args.mode == "line":
                 r = eng.read_line(g, script=args.script, vertical=bool(vert), use_vlm=bool(args.vlm_model))
-                print(r["text"])
+                if fmt in ("auto", "text"):
+                    print(r["text"])
             else:
                 r = eng.read_page(g, vertical=vert, script=args.script, use_vlm=bool(args.vlm_model))
-                print("\n".join(ln["text"] for ln in r["lines"]))
-            results.append({"image": str(p), **r})
+                if fmt in ("auto", "text"):
+                    print("\n".join(ln["text"] for ln in r["lines"]))
+            results.append({"image": src_label, "source": src_label, **r})
         out_obj = results
+
+        if args.mode == "page" and fmt in ("tex", "tex-absolute"):
+            from .tex_exporter import TeXConfig, export_page_results_to_tex
+
+            cfg = TeXConfig(
+                title=args.title,
+                tangut_font=args.tangut_font,
+                cjk_font=args.cjk_font,
+                main_font=args.main_font,
+                gloss_pkg=args.gloss_pkg,
+            )
+            tex_str = export_page_results_to_tex(
+                results,
+                layout_mode="absolute" if fmt == "tex-absolute" else "flow",
+                standalone=not args.snippet,
+                config=cfg,
+            )
+            if args.out:
+                args.out.parent.mkdir(parents=True, exist_ok=True)
+                args.out.write_text(tex_str, encoding="utf-8")
+                print(f"Wrote {fmt} output -> {args.out}")
+            else:
+                print(tex_str)
+            return
 
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
-        args.out.write_text(json.dumps(out_obj, ensure_ascii=False, indent=2), encoding="utf-8")
+        if fmt == "text" and isinstance(out_obj, list):
+            lines_txt = [
+                "\n".join(ln["text"] for ln in r["lines"]) if "lines" in r else r.get("text", "")
+                for r in out_obj
+            ]
+            args.out.write_text("\n\n".join(lines_txt), encoding="utf-8")
+        else:
+            args.out.write_text(json.dumps(out_obj, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 if __name__ == "__main__":

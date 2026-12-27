@@ -48,10 +48,15 @@ Input Scan / PDF (Woodblock, Brushed Manuscript, or Academic Interlinear Monogra
  ├──► [5] Cross-Row Phonological Joint Decoder (`cass_phonology.py`, `cass_table_ocr.py`)
  │      • Tangut × Gong IPA × Sofronov Rhyme × Gloss MAP verification & variant preservation
  │      • Merged `colspan >= 2` word grouping, cross-page stanza stitching,
- │        Leipzig `gloss` / LaTeX `expex` / `gb4e` / Red-Yellow-Green Audit HTML export
+ │        Leipzig `gloss` / LaTeX `expex` / `gb4e` / Standalone XeLaTeX / Audit HTML export
+ │
+ ├──► [6] Layout-Preserving XeLaTeX Exporter (`tex_exporter.py`, `vyutpatti-md2tex`)
+ │      • Compilable multi-script XeLaTeX (auto `{\tangutfont ...}` + `\IfFontExistsTF` fallbacks)
+ │      • Structured flow (headings, paragraphs, 2-col `multicol`, R→L vertical woodblock grid),
+ │        1:1 absolute TikZ bbox overlay (`--format tex-absolute`), & Markdown/`gloss` → `.tex`
  │
  └──► [Optional Tier-2 GPU] Vyutpatti-Tangut-DocVLM-7B-v3 & VLM-OCR-3B (`vlm_tier2.py`, `[vlm]` extra)
-        • `VyutpattiDocVLMv3`: End-to-end whole-page & interlinear-table Markdown / ```gloss extraction
+        • `VyutpattiDocVLMv3`: End-to-end whole-page & interlinear-table Markdown / ```gloss / `.tex` extraction
         • `VyutpattiVLMTier2`: Whole-line multimodal proofreading for severely damaged/cursive folios
 ```
 
@@ -140,6 +145,13 @@ vyutpatti-ocr-download
 # Auto-detect vertical (R→L) or horizontal (T→B) page & read all lines
 vyutpatti-ocr folio.png --mode page --out folio.json
 
+# Export a multi-page PDF or image directly to compilable, layout-preserving XeLaTeX (`.tex`)
+vyutpatti-ocr --pdf monograph.pdf --pages 1-5 --format tex --out monograph.tex
+# Or preserve 1:1 absolute bounding-box page coordinates via TikZ overlay
+vyutpatti-ocr folio.png --mode page --format tex-absolute --out folio_abs.tex
+# Whole-page GPU DocVLM-7B-v3 directly to compilable XeLaTeX (monograph / cass4 / dictionary / vertical)
+vyutpatti-ocr --pdf monograph.pdf --pages 1-3 --docvlm --docvlm-mode auto --format tex --out docvlm.tex
+
 # Read a single vertical Tangut manuscript column
 vyutpatti-ocr column.png --mode line --direction v --script tangut
 
@@ -150,31 +162,35 @@ vyutpatti-ocr glyph.png --mode glyph
 vyutpatti-ocr --mode restore --restore-text "𗼇𘂜□𗢳𗖵"
 ```
 
-### 3. CASS Four-Line / Three-Line Interlinear Table OCR (`vyutpatti-table-ocr`)
+### 3. CASS Four-Line / Three-Line Interlinear Table OCR (`vyutpatti-table-ocr`) & Markdown → TeX (`vyutpatti-md2tex`)
 
 ```bash
 # Extract Leipzig gloss blocks + interactive Red/Yellow/Green QA Audit HTML from a PDF
 vyutpatti-table-ocr --pdf monograph.pdf --pages 1-10 --format gloss --out out.md --audit-html audit.html
 
-# Export directly to LaTeX `expex` or `gb4e`
-vyutpatti-table-ocr --pdf monograph.pdf --pages 1-10 --format expex --out out.tex
-vyutpatti-table-ocr --pdf monograph.pdf --pages 1-10 --format gb4e --out out_gb4e.tex
+# Export directly to compilable standalone XeLaTeX (`--format tex`), or raw `expex`/`gb4e` snippets
+vyutpatti-table-ocr --pdf monograph.pdf --pages 1-10 --format tex --out out.tex
+vyutpatti-table-ocr --pdf monograph.pdf --pages 1-10 --format expex --out out_snippet.tex
+vyutpatti-table-ocr --pdf monograph.pdf --pages 1-10 --format gb4e --standalone --out out_gb4e.tex
+
+# Convert any DocVLM Markdown + ```gloss file offline into compilable XeLaTeX
+vyutpatti-md2tex out.md --layout auto --out out.tex
 ```
 
-### 4. Python API (Pure-CPU Suite + Optional Whole-Page GPU `DocVLM-7B-v3`)
+### 4. Python API (Pure-CPU Suite + Optional Whole-Page GPU `DocVLM-7B-v3` + XeLaTeX Export)
 
 ```python
 from pathlib import Path
 from PIL import Image
-from vyutpatti_tangut_ocr import VyutpattiOCREngine
+from vyutpatti_tangut_ocr import VyutpattiOCREngine, export_page_results_to_tex, markdown_to_tex
 from vyutpatti_tangut_ocr.engine_v3 import imread_gray
 from vyutpatti_tangut_ocr.vlm_tier2 import VyutpattiDocVLMv3
 
-# Pure-CPU (~64.5 MB INT8 ONNX, 0.14s cold load)
+# Pure-CPU (~64.5 MB INT8 ONNX, 0.14s cold load) -> layout-preserving XeLaTeX
 engine = VyutpattiOCREngine()
 page = engine.read_page(imread_gray(Path("folio.png")))
-for ln in page["lines"]:
-    print(ln["text"])
+tex_flow = export_page_results_to_tex([page], layout_mode="flow")        # headings / 2-col / R→L vertical grid
+tex_abs = export_page_results_to_tex([page], layout_mode="absolute")     # 1:1 TikZ bbox coordinate overlay
 
 # Bidirectional lacuna restoration
 print(engine.restore_lacunae("𗼇𘂜□𗢳𗖵", top_k=5))
@@ -182,7 +198,7 @@ print(engine.restore_lacunae("𗼇𘂜□𗢳𗖵", top_k=5))
 # Optional GPU Whole-Page / Interlinear-Table Document VLM (`XiajieGuo/vyutpatti-tangut-docvlm-7b-v3`)
 docvlm = VyutpattiDocVLMv3()
 gloss_md = docvlm.read_page_markdown(Image.open("cass_table_page.png"), mode="cass4")
-print(gloss_md)
+compilable_tex = docvlm.read_page_tex(Image.open("cass_table_page.png"), mode="cass4")
 ```
 
 ---
