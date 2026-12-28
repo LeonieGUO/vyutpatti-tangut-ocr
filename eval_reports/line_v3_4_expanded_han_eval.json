@@ -1,0 +1,19 @@
+{
+  "version": "vyutpatti-line-v3.4-expanded-han",
+  "trainedAt": "2026-12-28T10:50:32Z",
+  "gpu": "Tesla T4",
+  "params": 22265701,
+  "vocabSize": 17253,
+  "onnxInt8SizeMB": 45.81,
+  "negativeFalsePositiveRate": 0.0,
+  "zzzTypesetReadOnly": {
+    "rows": 1085,
+    "tg_acc": 0.9726,
+    "han_acc": 0.9484,
+    "other_acc": 0.8691,
+    "cer": 0.0965,
+    "exact": 0.5069
+  },
+  "promotedToProduction": false,
+  "elapsedSeconds": 2707.9
+}
