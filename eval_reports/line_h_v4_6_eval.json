@@ -1,0 +1,19 @@
+{
+  "version": "vyutpatti-line-h-v4.6",
+  "trainedAt": "2026-12-28T17:16:36Z",
+  "gpu": "NVIDIA L4",
+  "params": 22301506,
+  "vocabSize": 17346,
+  "onnxInt8SizeMB": 45.85,
+  "negativeFalsePositiveRate": 0.0,
+  "zzzTypesetFullCharReadOnly": {
+    "rows": 1085,
+    "tg_acc": 0.9381,
+    "han_acc": 0.9611,
+    "other_acc": 0.8445,
+    "cer": 0.1173,
+    "exact": 0.3899
+  },
+  "promotedToProduction": false,
+  "elapsedSeconds": 1723.8
+}
