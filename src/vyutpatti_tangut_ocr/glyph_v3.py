@@ -122,6 +122,7 @@ class VyutpattiGlyphV3:
         *,
         three_view: bool = True,
         cursive_boost: float = 0.0,
+        temperature: Optional[float] = None,
     ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Returns (probs [N, 6176], emb [N, 512], rad_probs [N, R])."""
         n = len(imgs_96)
@@ -163,7 +164,8 @@ class VyutpattiGlyphV3:
                     if sim_v > 0.45:
                         sc[i, int(self.proto_cids[m_idx])] += cursive_boost * (sim_v - 0.45)
 
-        z = sc / max(self.temperature, 1e-4)
+        temp = float(self.temperature if temperature is None else temperature)
+        z = sc / max(temp, 1e-4)
         z -= z.max(axis=1, keepdims=True)
         p = np.exp(z)
         p /= p.sum(axis=1, keepdims=True) + 1e-12

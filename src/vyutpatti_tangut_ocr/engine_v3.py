@@ -305,14 +305,14 @@ class VyutpattiOCREngine:
         vertical: bool = False,
         use_vlm: bool = False,
         use_cascade: bool = True,
-        glyph_verify_thresh: float = 0.85,
+        glyph_verify_thresh: float = 0.94,
         cursive_boost: float = 0.0,
         use_bilm: bool = True,
         use_historical: bool = True,
         lm_alpha: float = 0.0,
         lm_gamma: float = 1.0,
         tta_thresh: float = 0.0,
-        three_view_thresh: float = 0.62,
+        three_view_thresh: float = 0.72,
     ) -> Dict:
         # Smart branch routing:
         #   - Vertical woodblock/manuscript -> 96px Line-Historical-V-v4
@@ -415,6 +415,7 @@ class VyutpattiOCREngine:
                             b_sq,
                             three_view=use_3v,
                             cursive_boost=cursive_boost,
+                            temperature=0.90,
                         )
                         for bi, pos_i in enumerate(b_pos):
                             prev_ch = chars[pos_i]
@@ -432,8 +433,9 @@ class VyutpattiOCREngine:
                 # Stage 2b: Batched upright single-Han verification (`HanGlyph-v4.3`) on low-confidence Han chars
                 if self.han_glyph is not None and len(chars) == len(spans):
                     H, W = gray.shape[:2]
-                    han_high_auth = False
-                    han_thresh = glyph_verify_thresh
+                    han_high_auth = bool(vertical and active_line is self.line_hist)
+                    han_thresh = glyph_verify_thresh if han_high_auth else min(glyph_verify_thresh, 0.88)
+                    is_short_vert = bool(vertical and active_line is self.line_hist and len(chars) <= 2)
                     h_fast_pos: List[int] = []
                     h_fast_probs: List[float] = []
                     h_fast_sq: List[np.ndarray] = []
@@ -442,10 +444,16 @@ class VyutpattiOCREngine:
                     h_hard_sq: List[np.ndarray] = []
                     for i, ch in enumerate(chars):
                         p_i = float(probs[i]) if i < len(probs) else 1.0
-                        if p_i >= han_thresh:
-                            continue
                         is_han = _is_han_char(ch)
-                        has_han_alt = (not is_han) and (p_i < glyph_verify_thresh) and any(_is_han_char(c) for c, _ in fused_cands[i][:6])
+                        has_adj_han = (i > 0 and _is_han_char(chars[i - 1])) or (i + 1 < len(chars) and _is_han_char(chars[i + 1]))
+                        eff_thresh = max(han_thresh, 0.96) if (han_high_auth and has_adj_han and not is_han) else han_thresh
+                        if p_i >= eff_thresh:
+                            continue
+                        has_han_alt = (not is_han) and (
+                            (p_i < glyph_verify_thresh and any(_is_han_char(c) for c, _ in fused_cands[i][:6]))
+                            or (is_short_vert and p_i < 0.88)
+                            or (han_high_auth and has_adj_han and p_i < 0.96)
+                        )
                         if not is_han and not has_han_alt:
                             continue
                         s0, s1 = spans[i]

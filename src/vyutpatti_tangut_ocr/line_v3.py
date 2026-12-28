@@ -284,6 +284,7 @@ def _refine_char_pixel_spans(
     meta: Dict[str, float],
     *,
     vertical: bool,
+    phase_shift: float = 0.0,
 ) -> List[Tuple[int, int]]:
     """Map CTC frame spans back onto the original unrotated reading axis and snap cuts to ink valleys."""
     L = len(frame_spans)
@@ -297,12 +298,25 @@ def _refine_char_pixel_spans(
     cw_pad = meta["cw_pad"]
     nw = meta["nw"]
 
+    if L == 1:
+        return [(max(0, int(round(xs_min)) - 2), min(axis_len, int(round(xs_max)) + 3))]
+
     def _frame_to_px(t_val: float) -> float:
         x_res = (t_val + 0.5) * (nw / float(T))
         x_pad = x_res * (cw_pad / float(nw))
         return xs_min + (x_pad - pad_x)
 
-    centers = [max(0.0, min(float(axis_len - 1), _frame_to_px(0.5 * (t0 + t1)))) for t0, t1, _ in frame_spans]
+    raw_pos = [max(0.0, min(float(axis_len - 1), _frame_to_px(0.5 * (t0 + t1)))) for t0, t1, _ in frame_spans]
+
+    # Estimate typical character pitch along reading axis
+    diffs = [raw_pos[i + 1] - raw_pos[i] for i in range(L - 1) if raw_pos[i + 1] > raw_pos[i] + 4.0]
+    med_step = float(np.median(diffs)) if diffs else max(18.0, (xs_max - xs_min + 1.0) / float(L))
+    half_step = 0.56 * med_step
+
+    # Compensate for CTC leading-edge spike emission phase (e.g., +0.48 step for 96px BiLSTM+Transformer,
+    # +0.25 step for 64px SVTR-CTC) so every character center aligns directly with its true glyph body!
+    centers = [max(0.0, min(float(axis_len - 1), p + phase_shift * med_step)) for p in raw_pos]
+
     # Build 1D ink density profile along original reading axis to snap cuts cleanly into whitespace valleys
     if gray_or_ink.dtype == np.uint8:
         bg = float(np.percentile(gray_or_ink, 90))
@@ -314,12 +328,8 @@ def _refine_char_pixel_spans(
         ink = np.clip(gray_or_ink.astype(np.float32), 0.0, 1.0)
     proj = ink.mean(axis=1) if vertical else ink.mean(axis=0)
 
-    # Estimate typical character pitch
-    diffs = [centers[i + 1] - centers[i] for i in range(L - 1) if centers[i + 1] > centers[i] + 4.0]
-    med_step = float(np.median(diffs)) if diffs else max(18.0, (xs_max - xs_min + 1.0) / float(L))
-    half_step = 0.55 * med_step
-
-    cuts: List[int] = [max(0, int(round(min(xs_min, centers[0] - half_step))) - 2)]
+    first_cut = max(0, int(round(centers[0] - half_step)) - 2)
+    cuts: List[int] = [first_cut]
     for i in range(L - 1):
         mid = 0.5 * (centers[i] + centers[i + 1])
         rad = max(3, int(round(0.28 * max(centers[i + 1] - centers[i], 8.0))))
@@ -331,7 +341,8 @@ def _refine_char_pixel_spans(
             cut = int(round(mid))
         cut = max(cuts[-1] + 4, min(axis_len - 1, cut))
         cuts.append(cut)
-    cuts.append(min(axis_len, int(round(max(xs_max + 1, centers[-1] + half_step))) + 2))
+    last_cut = min(axis_len, int(round(centers[-1] + half_step)) + 2)
+    cuts.append(max(cuts[-1] + 4, last_cut))
 
     return [(max(0, cuts[i]), min(axis_len, max(cuts[i] + 4, cuts[i + 1]))) for i in range(L)]
 
@@ -547,7 +558,10 @@ class VyutpattiLineV3:
         idx2 = idx[0] if idx.ndim == 3 else idx
         prob2 = prob[0] if prob.ndim == 3 else prob
         T = int(idx2.shape[0])
-        char_spans = _refine_char_pixel_spans(gray_or_ink, frame_spans, T, meta, vertical=vertical)
+        phase_shift = float(self.meta.get("ctcPhaseShift", 0.48 if (self.img_h >= 96 or self.text_band) else 0.25))
+        char_spans = _refine_char_pixel_spans(
+            gray_or_ink, frame_spans, T, meta, vertical=vertical, phase_shift=phase_shift
+        )
 
         # Aggregate per-character Top-K visual CTC candidates across each character's frame span
         char_topk: List[List[Tuple[str, float]]] = []

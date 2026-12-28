@@ -209,7 +209,7 @@ def main() -> None:
     ap.add_argument("--no-glyph", action="store_true")
     ap.add_argument("--no-bilm", action="store_true")
     ap.add_argument("--no-historical", action="store_true")
-    ap.add_argument("--glyph-thresh", type=float, default=0.82)
+    ap.add_argument("--glyph-thresh", type=float, default=0.94)
     ap.add_argument("--cursive-boost", type=float, default=0.0)
     ap.add_argument("--out", type=Path, default=None)
     args = ap.parse_args()
