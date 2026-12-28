@@ -18,7 +18,9 @@ All core pure-CPU neural models (`Vyutpatti-Line-Historical-V-v4.6`, `Vyutpatti-
    - Cuts full 1,085-row `zzz_typeset` CER from `9.65%` → **`7.64%`** (`-2.01 pts`, Exact Match `49.03%` → **`57.88%`**) and full 8,675-row overall CER from `13.60%` → **`12.89%`** with zero regressions across all 8 subsets.
 2. **Work-Level Anti-Leakage & Promotion Gate (`feedback_flywheel.py`, `scripts/eval_tangutocr_bench.py`)**:
    - Upgraded the active-learning flywheel from 5-gram filtering to **whole-work + 5-gram isolation** (`DEFAULT_BENCHMARK_WORK_TAGS`), and added `--gate-baseline` (default max allowed per-subset drop `0.3 pts`) on the full **8,675-row** benchmark.
-3. **v4.6 Core Stack (`Line-Historical-V-v4.6`, `Line-H-v4.6`, CTC Phase-Calibrated 3-Stage Cascade)**:
+3. **Weak-Column Manuscript Specialist Hook (`v4.6.2`, `line_v3.py`, `engine_v3.py`)**:
+   - Added frame-registered CTC posterior fusion (`aux_line`, triggered only when vertical Tangut mean CTC confidence `< 0.85`, leaving high-confidence woodblock columns and Han glosses untouched) ready for optional `Line-Manuscript-V-v4.7` weights.
+4. **v4.6 Core Stack (`Line-Historical-V-v4.6`, `Line-H-v4.6`, CTC Phase-Calibrated 3-Stage Cascade)**:
    - Systematic CTC leading-edge phase compensation (`+0.48×step` on 96px vertical columns, `+0.25×step` on 64px horizontal lines) unlocking calibrated Stage-2 `Glyph-v4.2` (`T=0.90`) and `HanGlyph-v4.3` fusion + adjacent-Han cross-script rescue.
 
 ---

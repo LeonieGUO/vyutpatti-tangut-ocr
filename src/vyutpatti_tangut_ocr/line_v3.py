@@ -472,6 +472,10 @@ class VyutpattiLineV3:
         lm_gamma: float = 0.75,
         lm_beta: float = 0.0,
         tta_thresh: float = 0.0,
+        aux_line: Optional["VyutpattiLineV3"] = None,
+        aux_thresh: float = 0.85,
+        aux_weight: float = 0.52,
+        aux_tangut_only: bool = True,
     ) -> Dict:
         """
         Recognize a line/column and also return mean per-character CTC confidence,
@@ -479,9 +483,10 @@ class VyutpattiLineV3:
         reading axis (`y` for vertical columns, `x` for horizontal lines), and per-character
         Top-K visual CTC candidate distributions for downstream Glyph + BiLM cascade decoding.
 
-        Optionally fuses a 5-gram LM inside CTC Prefix Beam Search (`lm_alpha > 0`) and
-        runs batched 3-view morphological TTA (orig + 2x2 dilate + 2x2 erode) on weak lines
-        (`mean_prob < tta_thresh`).
+        Optionally fuses a 5-gram LM inside CTC Prefix Beam Search (`lm_alpha > 0`),
+        runs batched 3-view morphological TTA on weak lines (`mean_prob < tta_thresh`),
+        and fuses a frame-registered specialist recognizer (`aux_line`, e.g. brushed
+        manuscript specialist) when primary confidence drops below `aux_thresh`.
         """
         x, meta = prepare_line_64_with_meta(
             gray_or_ink,
@@ -493,7 +498,15 @@ class VyutpattiLineV3:
             text_band=self.text_band,
         )
         if x is None or meta is None:
-            return {"text": "", "score": 0.0, "char_spans": [], "char_probs": [], "char_topk": [], "tta_used": False}
+            return {
+                "text": "",
+                "score": 0.0,
+                "char_spans": [],
+                "char_probs": [],
+                "char_topk": [],
+                "tta_used": False,
+                "aux_used": False,
+            }
         idx, prob = self.sess.run(None, {"image": x[None, None]})
         allowed = {
             "auto": self.all_ids,
@@ -516,11 +529,60 @@ class VyutpattiLineV3:
             lm_beta=lm_beta,
         )
         if not raw or not raw[0][0]:
-            return {"text": "", "score": 0.0, "char_spans": [], "char_probs": [], "char_topk": [], "tta_used": False}
+            return {
+                "text": "",
+                "score": 0.0,
+                "char_spans": [],
+                "char_probs": [],
+                "char_topk": [],
+                "tta_used": False,
+                "aux_used": False,
+            }
 
         text = raw[0][0]
         token_ids = [self.c2i.get(ch, 0) for ch in text]
         frame_spans, mean_p = _ctc_viterbi_char_frames(idx, prob, token_ids)
+
+        # Frame-registered weak-column specialist CTC fusion (e.g. brushed manuscript re-reader)
+        aux_used = False
+        if (
+            aux_line is not None
+            and vertical
+            and aux_thresh > 0.0
+            and mean_p < aux_thresh
+            and len(text) >= 1
+            and aux_line.charset == self.charset
+            and aux_line.img_h == self.img_h
+        ):
+            n_tg = sum(1 for ch in text if 0x17000 <= ord(ch) <= 0x18DFF)
+            if (not aux_tangut_only) or (n_tg >= max(1, int(len(text) * 0.5))):
+                aux_idx, aux_prob = aux_line.sess.run(None, {"image": x[None, None]})
+                if aux_idx.shape[:2] == idx.shape[:2]:
+                    w_aux = min(max(float(aux_weight), 0.1), 0.85)
+                    idx_m, prob_m = merge_multiview_ctc_topk(
+                        [idx, aux_idx],
+                        [prob, aux_prob],
+                        weights=(1.0 - w_aux, w_aux),
+                        top_k=int(idx.shape[-1]),
+                    )
+                    raw_m = constrained_ctc_beam(
+                        idx_m,
+                        prob_m,
+                        self.charset,
+                        allowed,
+                        beam_size=beam_size,
+                        top_k=2,
+                        ngram_lm=ngram_lm,
+                        lm_alpha=lm_alpha,
+                        lm_gamma=lm_gamma,
+                        lm_beta=lm_beta,
+                    )
+                    if raw_m and raw_m[0][0]:
+                        idx, prob = idx_m, prob_m
+                        text = raw_m[0][0]
+                        token_ids = [self.c2i.get(ch, 0) for ch in text]
+                        frame_spans, mean_p = _ctc_viterbi_char_frames(idx, prob, token_ids)
+                        aux_used = True
 
         # Batched 3-view morphological TTA on weak lines (pixel-registered frames -> exact 1:1 fusion!)
         tta_used = False
@@ -592,4 +654,5 @@ class VyutpattiLineV3:
             "char_probs": [round(float(p), 4) for _, _, p in frame_spans],
             "char_topk": char_topk,
             "tta_used": tta_used,
+            "aux_used": aux_used,
         }

@@ -1,7 +1,7 @@
 """Vyutpatti-Tangut-OCR v4.6: Clean-Room Multi-Script Historical & Philological Tangut OCR Suite — CTC Phase-Calibrated Dual-Script 3-Stage Cascade (Line-Historical-V-v4.6 + Line-H-v4.6 Cyrillic/Space/Quotes + Glyph-v4.2 + HanGlyph-v4.3 + BiLM-v4 + Classical/Academic Han 5-gram LM) & Hybrid DocVLM."""
 from __future__ import annotations
 
-__version__ = "4.6.1"
+__version__ = "4.6.2"
 
 __all__ = [
     "__version__",

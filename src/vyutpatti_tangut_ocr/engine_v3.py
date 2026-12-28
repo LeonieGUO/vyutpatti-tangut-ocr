@@ -301,6 +301,7 @@ class VyutpattiOCREngine:
         self.line: Optional[VyutpattiLineV3] = None
         self.line_h: Optional[VyutpattiLineV3] = None
         self.line_hist: Optional[VyutpattiLineV3] = None
+        self.line_manuscript: Optional[VyutpattiLineV3] = None
         self.bilm: Optional[VyutpattiBiLMV3] = None
         self.han_ngram: Optional[VyutpattiNgramLM] = None
         self.vlm = None
@@ -322,6 +323,12 @@ class VyutpattiOCREngine:
                 self.home / "line_hist_v4",
                 threads=threads,
                 meta_filename="vyutpatti_line_hist_v4.json",
+            )
+        if load_line and (self.home / "line_manuscript_v4" / "vyutpatti_line_manuscript_v4.json").exists():
+            self.line_manuscript = VyutpattiLineV3(
+                self.home / "line_manuscript_v4",
+                threads=threads,
+                meta_filename="vyutpatti_line_manuscript_v4.json",
             )
         if load_bilm:
             if (self.home / "bilm_v4" / "vyutpatti_bilm_v4.json").exists():
@@ -408,6 +415,7 @@ class VyutpattiOCREngine:
             "bilm_changed": 0,
             "han_lm_changed": 0,
             "tta_used": False,
+            "manuscript_specialist_used": False,
             "ngram_fused": False,
             "engine": engine_tag,
         }
@@ -420,6 +428,7 @@ class VyutpattiOCREngine:
                 ngram_lm = self.bilm.ngram if (use_bilm and self.bilm is not None) else None
                 use_shallow_lm = bool(ngram_lm is not None and lm_alpha > 0.0 and vertical and active_line is self.line_hist)
                 use_tta = tta_thresh if (vertical and active_line is self.line_hist) else 0.0
+                aux_ms = self.line_manuscript if (vertical and active_line is self.line_hist) else None
                 aligned = active_line.recognize_with_alignment(
                     gray,
                     script=script,
@@ -428,8 +437,13 @@ class VyutpattiOCREngine:
                     lm_alpha=lm_alpha if use_shallow_lm else 0.0,
                     lm_gamma=lm_gamma,
                     tta_thresh=use_tta,
+                    aux_line=aux_ms,
+                    aux_thresh=0.85,
+                    aux_weight=0.52,
+                    aux_tangut_only=True,
                 )
                 cascade_meta["tta_used"] = bool(aligned.get("tta_used", False))
+                cascade_meta["manuscript_specialist_used"] = bool(aligned.get("aux_used", False))
                 cascade_meta["ngram_fused"] = use_shallow_lm
                 draft = aligned["text"]
                 chars = list(draft)

@@ -208,6 +208,73 @@ class TestV4Upgrades(unittest.TestCase):
             self.assertEqual(stats["exported"], 1)
             self.assertEqual(stats["skipped_work"], 1)
 
+    def test_v462_weak_column_manuscript_specialist_fusion(self) -> None:
+        from vyutpatti_tangut_ocr.line_v3 import VyutpattiLineV3
+
+        class _FakeSess:
+            def __init__(self, idx_arr: np.ndarray, prob_arr: np.ndarray) -> None:
+                self._i = idx_arr
+                self._p = prob_arr
+                self.calls = 0
+
+            def run(self, _out, _inp):
+                self.calls += 1
+                return self._i, self._p
+
+        def _make_line(sess, charset):
+            obj = VyutpattiLineV3.__new__(VyutpattiLineV3)
+            obj.meta = {"ctcPhaseShift": 0.48}
+            obj.charset = charset
+            obj.c2i = {c: i for i, c in enumerate(charset)}
+            obj.img_h = 96
+            obj.max_w = 1536
+            obj.robust_ink = True
+            obj.text_band = True
+            obj.vertical_mode = "rot90"
+            obj.sess = sess
+            obj.all_ids = set(range(len(charset)))
+            obj.tangut_ids = {0, 1, 2}
+            obj.ipa_ids = {0}
+            obj.rhyme_ids = {0}
+            obj.iast_ids = {0}
+            obj.tag_ids = {0}
+            return obj
+
+        charset = ["", "𗼇", "𘂜", "天"]
+        # Synthetic vertical column crop (H=120, W=48) with dark ink block
+        col = np.full((120, 48), 240, dtype=np.uint8)
+        cv2.rectangle(col, (10, 20), (38, 100), 25, -1)
+
+        # Case 1: Weak Tangut column (p=0.52) -> triggers aux specialist and flips 𗼇 -> 𘂜
+        p_sess = _FakeSess(np.array([[[1, 2], [0, 1]]], np.int64), np.array([[[0.52, 0.40], [0.95, 0.05]]], np.float32))
+        a_sess = _FakeSess(np.array([[[2, 1], [0, 2]]], np.int64), np.array([[[0.90, 0.08], [0.95, 0.05]]], np.float32))
+        r1 = _make_line(p_sess, charset).recognize_with_alignment(
+            col, vertical=True, aux_line=_make_line(a_sess, charset), aux_thresh=0.85, aux_weight=0.52, aux_tangut_only=True
+        )
+        self.assertTrue(r1["aux_used"])
+        self.assertEqual(a_sess.calls, 1)
+        self.assertEqual(r1["text"], "𘂜")
+
+        # Case 2: High-confidence Tangut column (p=0.95) -> must SKIP aux specialist
+        p_hi = _FakeSess(np.array([[[1, 2], [0, 1]]], np.int64), np.array([[[0.95, 0.03], [0.95, 0.05]]], np.float32))
+        a_hi = _FakeSess(np.array([[[2, 1], [0, 2]]], np.int64), np.array([[[0.99, 0.01], [0.95, 0.05]]], np.float32))
+        r2 = _make_line(p_hi, charset).recognize_with_alignment(
+            col, vertical=True, aux_line=_make_line(a_hi, charset), aux_thresh=0.85
+        )
+        self.assertFalse(r2["aux_used"])
+        self.assertEqual(a_hi.calls, 0)
+        self.assertEqual(r2["text"], "𗼇")
+
+        # Case 3: Weak pure-Han column -> must SKIP Tangut manuscript specialist
+        p_han = _FakeSess(np.array([[[3, 0], [0, 3]]], np.int64), np.array([[[0.55, 0.45], [0.95, 0.05]]], np.float32))
+        a_han = _FakeSess(np.array([[[2, 3], [0, 2]]], np.int64), np.array([[[0.90, 0.10], [0.95, 0.05]]], np.float32))
+        r3 = _make_line(p_han, charset).recognize_with_alignment(
+            col, vertical=True, aux_line=_make_line(a_han, charset), aux_thresh=0.85, aux_tangut_only=True
+        )
+        self.assertFalse(r3["aux_used"])
+        self.assertEqual(a_han.calls, 0)
+        self.assertEqual(r3["text"], "天")
+
 
 if __name__ == "__main__":
     unittest.main()
