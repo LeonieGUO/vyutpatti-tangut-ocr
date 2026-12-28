@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "vyutpatti-tangut-ocr"
-version = "4.4.0"
+version = "4.5.0"
 description = "Clean-room, multi-script Tangut (西夏文) OCR suite: Radical-Aware ConvNeXt+ArcFace glyph engine, Unified 7-modality SVTR-CTC line recognizer, Joint Bidirectional Masked Transformer LM + lacuna restoration, and CASS interlinear table OCR"
 readme = "README.md"
 license = { text = "MIT" }

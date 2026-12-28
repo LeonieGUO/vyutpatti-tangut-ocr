@@ -1,0 +1,72 @@
+{
+  "version": "vyutpatti-line-hist-v4.4",
+  "trainedAt": "2026-12-28T13:33:17Z",
+  "gpu": "NVIDIA L4",
+  "params": 20368841,
+  "vocabSize": 16713,
+  "onnxInt8SizeMB": 48.71,
+  "realWoodblockTangutGlyphsUsed": 12791,
+  "realWoodblockTangutColsUsed": 0,
+  "realShortMthv2HanColsUsed": 42563,
+  "mthv2ColsUsed": 44928,
+  "mthv2HanGlyphsUsed": 54088,
+  "negativeFalsePositiveRate": 0.0,
+  "promotedToProduction": true,
+  "tangutOCRBenchReadOnly": {
+    "vertical_tangut_macro_acc": 0.8284,
+    "vertical_han_micro_acc": 0.6022,
+    "vertical_overall_cer": 0.2439,
+    "subsets": {
+      "gaowang": {
+        "rows": 95,
+        "tg_acc": 0.8003,
+        "han_acc": null,
+        "cer": 0.2437,
+        "exact": 0.1789
+      },
+      "jingang": {
+        "rows": 329,
+        "tg_acc": 0.9187,
+        "han_acc": null,
+        "cer": 0.0832,
+        "exact": 0.5015
+      },
+      "jinglu": {
+        "rows": 81,
+        "tg_acc": 0.9278,
+        "han_acc": null,
+        "cer": 0.0737,
+        "exact": 0.2716
+      },
+      "luo_glossary": {
+        "rows": 2898,
+        "tg_acc": 0.8341,
+        "han_acc": 0.5809,
+        "cer": 0.2815,
+        "exact": 0.5
+      },
+      "luo_preface": {
+        "rows": 16,
+        "tg_acc": 0.9234,
+        "han_acc": null,
+        "cer": 0.0806,
+        "exact": 0.3125
+      },
+      "suijin741": {
+        "rows": 118,
+        "tg_acc": 0.5969,
+        "han_acc": null,
+        "cer": 0.4134,
+        "exact": 0.0339
+      },
+      "zzz_wb": {
+        "rows": 4053,
+        "tg_acc": 0.7979,
+        "han_acc": 0.6174,
+        "cer": 0.2858,
+        "exact": 0.4972
+      }
+    }
+  },
+  "elapsedSeconds": 7386.4
+}

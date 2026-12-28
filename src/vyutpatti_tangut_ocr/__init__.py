@@ -1,7 +1,7 @@
-"""Vyutpatti-Tangut-OCR v4.4: Clean-Room Multi-Script, Real 12th-Century Woodblock Tangut + MTHv2 Han (Line-H-v4.4 Expanded-Han + Line-Historical-V-v4.3 + HanGlyph-v4.3 + Han 5-gram LM), Dual-Script 3-Stage Cascade & Hybrid DocVLM Tangut OCR Suite."""
+"""Vyutpatti-Tangut-OCR v4.5: Clean-Room Multi-Script, Real 12th-Century Woodblock Tangut + 42.6k Real Short MTHv2 Han Sub-Columns (Line-Historical-V-v4.5 + Line-H-v4.4 + HanGlyph-v4.3 + Han 5-gram LM), Dual-Script 3-Stage Cascade & Hybrid DocVLM Tangut OCR Suite."""
 from __future__ import annotations
 
-__version__ = "4.4.0"
+__version__ = "4.5.0"
 
 __all__ = [
     "__version__",
