@@ -15,6 +15,7 @@ import argparse
 import json
 import math
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -53,6 +54,76 @@ def _is_han_char(ch: str) -> bool:
         return False
     cp = ord(ch)
     return (0x3400 <= cp <= 0x4DBF) or (0x4E00 <= cp <= 0x9FFF) or (0xF900 <= cp <= 0xFAFF)
+
+
+# Uniquely Cyrillic letters (not visually confusable with Latin)
+_STRICT_CYRILLIC_CHARS = frozenset("БГДЁЖЗИЙЛПФЦЧШЩЪЫЬЭЮЯбгдёжзийлнпфцчшщъыьэюя")
+_CYRILLIC_TO_LATIN_HOMOGLYPHS = str.maketrans(
+    {
+        "А": "A",
+        "В": "B",
+        "Е": "E",
+        "К": "K",
+        "М": "M",
+        "Н": "H",
+        "О": "O",
+        "Р": "P",
+        "С": "C",
+        "Т": "T",
+        "Х": "X",
+        "У": "Y",
+        "а": "a",
+        "в": "B",
+        "е": "e",
+        "к": "k",
+        "м": "m",
+        "о": "o",
+        "р": "p",
+        "с": "c",
+        "т": "t",
+        "х": "x",
+        "у": "y",
+    }
+)
+_ALNUM_CYR_TOKEN_RE = re.compile(r"[0-9A-Za-zА-Яа-яЁё]+")
+_LACUNA_KANGXI_RE = re.compile(r"囗(?![部旁框字])")
+
+
+def normalize_script_homoglyphs(text: str) -> str:
+    """
+    Resolve cross-script visual homoglyphs introduced when a unified recognizer
+    covers Latin, Cyrillic, Han, and Tangut simultaneously:
+      1. Converts Cyrillic-confusable letters inside Latin/numeric tokens (e.g.
+         folio citations `05а2` -> `05a2`, `（в22a` -> `（B22a`) back to Latin while
+         strictly preserving genuine Cyrillic words (`инв. №`, `П.К.Кознов`) and
+         Cyrillic prepositions adjacent to genuine Cyrillic words.
+      2. Normalizes standalone Kangxi radical `囗` (U+56D7) to the philological
+         lacuna box `□` (U+25A1) unless explicitly discussing the radical (`囗部`).
+    """
+    if not text:
+        return text
+
+    if any(("А" <= ch <= "я" or ch in "Ёё") for ch in text):
+
+        def _fix_token(m: re.Match) -> str:
+            tok = m.group(0)
+            if any(ch in _STRICT_CYRILLIC_CHARS for ch in tok):
+                return tok
+            if not any(("А" <= ch <= "я" or ch in "Ёё") for ch in tok):
+                return tok
+            s0, s1 = m.start(), m.end()
+            ctx = text[max(0, s0 - 6) : s0] + text[s1 : min(len(text), s1 + 6)]
+            if any(ch in _STRICT_CYRILLIC_CHARS for ch in ctx) and not any(
+                ch.isdigit() or ("A" <= ch <= "z") for ch in tok
+            ):
+                return tok
+            return tok.translate(_CYRILLIC_TO_LATIN_HOMOGLYPHS)
+
+        text = _ALNUM_CYR_TOKEN_RE.sub(_fix_token, text)
+
+    if "囗" in text:
+        text = _LACUNA_KANGXI_RE.sub("□", text)
+    return text
 
 
 def _fuse_line_han_glyph_cands(
@@ -544,6 +615,9 @@ class VyutpattiOCREngine:
                             idx_i += 1
 
                 final = "".join(chars)
+
+            if script in ("auto", "tangut", "han") and final:
+                final = normalize_script_homoglyphs(final)
 
         if use_vlm and self.vlm is not None:
             final = self.vlm.recognize_line(gray, draft_text=final)

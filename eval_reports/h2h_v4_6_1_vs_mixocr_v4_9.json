@@ -1,0 +1,51 @@
+{
+  "benchmark": "FlagRain/TangutOCR-Bench (full 8,675 rows / 36,875 chars, identical full-character Levenshtein scorer)",
+  "evaluated_at": "2026-12-28",
+  "engines": {
+    "vyutpatti_v4_6_1": {
+      "version": "4.6.1",
+      "mode": "3-stage cascade (Line + Glyph-v4.2 + HanGlyph-v4.3 + BiLM-v4 + Han-Ngram + homoglyph normalization)",
+      "overall": {
+        "rows": 8675,
+        "chars": 36875,
+        "vertical_tangut_macro_acc": 0.9251,
+        "tangut_micro_acc": 0.9303,
+        "han_micro_acc": 0.7915,
+        "overall_cer": 0.1289,
+        "overall_exact": 0.638
+      },
+      "subsets": {
+        "gaowang": {"rows": 95, "tg_acc": 0.8842, "han_acc": null, "cer": 0.1358, "exact": 0.3684},
+        "jingang": {"rows": 329, "tg_acc": 0.9634, "han_acc": null, "cer": 0.0385, "exact": 0.7264},
+        "jinglu": {"rows": 81, "tg_acc": 0.9801, "han_acc": null, "cer": 0.0214, "exact": 0.7284},
+        "luo_glossary": {"rows": 2898, "tg_acc": 0.9264, "han_acc": 0.6703, "cer": 0.1914, "exact": 0.666},
+        "luo_preface": {"rows": 16, "tg_acc": 0.9516, "han_acc": null, "cer": 0.0484, "exact": 0.5},
+        "suijin741": {"rows": 118, "tg_acc": 0.8705, "han_acc": null, "cer": 0.1535, "exact": 0.1864},
+        "zzz_wb": {"rows": 4053, "tg_acc": 0.8998, "han_acc": 0.6817, "cer": 0.2021, "exact": 0.645},
+        "zzz_typeset": {"rows": 1085, "tg_acc": 0.9896, "han_acc": 0.9685, "cer": 0.0764, "exact": 0.5788}
+      }
+    },
+    "mixocr_v4_9_reference": {
+      "version": "mixocr-v4.9 (MIT, default with NNLM)",
+      "overall": {
+        "rows": 8675,
+        "chars": 36875,
+        "vertical_tangut_macro_acc": 0.9525,
+        "tangut_micro_acc": 0.9549,
+        "han_micro_acc": 0.8345,
+        "overall_cer": 0.1043,
+        "overall_exact": 0.7126
+      },
+      "subsets": {
+        "gaowang": {"rows": 95, "tg_acc": 0.9321, "han_acc": null, "cer": 0.0812},
+        "jingang": {"rows": 329, "tg_acc": 0.9795, "han_acc": null, "cer": 0.0218},
+        "jinglu": {"rows": 81, "tg_acc": 0.9904, "han_acc": null, "cer": 0.0111},
+        "luo_glossary": {"rows": 2898, "tg_acc": 0.9388, "han_acc": 0.7972, "cer": 0.1444},
+        "luo_preface": {"rows": 16, "tg_acc": 0.9476, "han_acc": null, "cer": 0.0524},
+        "suijin741": {"rows": 118, "tg_acc": 0.9443, "han_acc": null, "cer": 0.084},
+        "zzz_wb": {"rows": 4053, "tg_acc": 0.9345, "han_acc": 0.7934, "cer": 0.1439},
+        "zzz_typeset": {"rows": 1085, "tg_acc": 0.998, "han_acc": 0.8955, "cer": 0.0904}
+      }
+    }
+  }
+}

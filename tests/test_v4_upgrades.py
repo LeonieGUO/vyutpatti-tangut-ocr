@@ -172,6 +172,42 @@ class TestV4Upgrades(unittest.TestCase):
         self.assertEqual(raw_no_lm[0][0], "𗼇𗀀")
         self.assertEqual(raw_lm[0][0], "𗼇𘂜")
 
+    def test_v461_homoglyph_normalization_and_cyrillic_preservation(self) -> None:
+        from vyutpatti_tangut_ocr.engine_v3 import normalize_script_homoglyphs
+
+        # Folio citations with Cyrillic homoglyphs must normalize to Latin
+        self.assertEqual(normalize_script_homoglyphs("0972 𘁤 05b2 05а2/07а2"), "0972 𘁤 05b2 05a2/07a2")
+        self.assertEqual(normalize_script_homoglyphs("（в22a，инв. №216-22a）"), "（B22a，инв. №216-22a）")
+        # Genuine Russian citations and surnames must stay untouched
+        self.assertEqual(
+            normalize_script_homoglyphs("科茲洛夫（П.К.Кознов）инв. №214 в СПб"),
+            "科茲洛夫（П.К.Кознов）инв. №214 в СПб",
+        )
+        # Noisy Russian token with strictly-Cyrillic н must stay Cyrillic
+        self.assertEqual(normalize_script_homoglyphs("（п.К Ко3ноB）"), "（п.К Ко3ноB）")
+        # Standalone Kangxi radical 囗 -> lacuna box □, while radical discussion 囗部 stays intact
+        self.assertEqual(normalize_script_homoglyphs("𘜸𗱭𗑁𗨍囗"), "𘜸𗱭𗑁𗨍□")
+        self.assertEqual(normalize_script_homoglyphs("漢語字典囗部收字"), "漢語字典囗部收字")
+
+    def test_v461_work_level_isolation_in_feedback_flywheel(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            img1 = np.full((64, 180), 220, dtype=np.uint8)
+            cv2.rectangle(img1, (10, 10), (40, 40), 20, -1)
+            img2 = img1.copy()
+            cv2.rectangle(img2, (55, 10), (85, 40), 20, -1)
+
+            record_verified_line(
+                img1, "𗼇𘂜𗢳𗖵", feedback_root=root, privacy_scope="public", work_tag="tongyin_a"
+            )
+            record_verified_line(
+                img2, "𗀆𗀇𗀈𗀉", feedback_root=root, privacy_scope="public", work_tag="suijin_ed2"
+            )
+            out_pub = root / "pub.jsonl"
+            stats = export_leak_filtered_manifest(root, out_pub, include_private=False)
+            self.assertEqual(stats["exported"], 1)
+            self.assertEqual(stats["skipped_work"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

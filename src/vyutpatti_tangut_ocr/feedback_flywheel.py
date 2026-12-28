@@ -27,6 +27,20 @@ import numpy as np
 
 _TG_OR_HAN_RE = re.compile(r"[\U00017000-\U000187ff\U00018d00-\U00018d7f\u3400-\u9fff]+")
 
+# Canonical work-level tags corresponding to FlagRain/TangutOCR-Bench source texts.
+# Excluding by whole work prevents indirect leakage across editions of the same classic.
+DEFAULT_BENCHMARK_WORK_TAGS = (
+    "suijin",
+    "suijin741",
+    "gaowang",
+    "jingang",
+    "jinglu",
+    "zhangzhongzhu",
+    "zzz",
+    "luo_glossary",
+    "luo_preface",
+)
+
 
 def edit_distance(a: str, b: str) -> int:
     m, n = len(a), len(b)
@@ -51,6 +65,7 @@ def record_verified_line(
     draft_text: str = "",
     privacy_scope: str = "private",
     source_tag: str = "",
+    work_tag: str = "",
 ) -> Dict:
     """
     Save a human-verified OCR line/column pair into the deduplicated Active Learning store.
@@ -84,6 +99,7 @@ def record_verified_line(
         "domain": domain,
         "privacy_scope": privacy_scope,
         "source_tag": source_tag,
+        "work_tag": work_tag,
         "height": int(gray.shape[0]),
         "width": int(gray.shape[1]),
         "recorded_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -142,16 +158,27 @@ def build_leak_blocklist(blocked_texts: Iterable[str]) -> Tuple[set, set]:
     return b5, bexact
 
 
+def _matches_blocked_work(rec: Dict, blocked_tags: Sequence[str]) -> bool:
+    if not blocked_tags:
+        return False
+    hay = " ".join(
+        str(rec.get(k, "") or "") for k in ("work_tag", "source_tag", "domain", "image")
+    ).lower()
+    return any(tag.lower() in hay for tag in blocked_tags if tag)
+
+
 def export_leak_filtered_manifest(
     feedback_root: Path,
     out_jsonl: Path,
     *,
     include_private: bool = False,
     blocked_texts: Iterable[str] = (),
+    blocked_work_tags: Sequence[str] = DEFAULT_BENCHMARK_WORK_TAGS,
 ) -> Dict[str, int]:
     """
     Deduplicate feedback records (latest record wins per image ID), enforce privacy scope,
-    strip any 5-gram overlap with held-out benchmarks, and export a training manifest.
+    strip both whole-work matches (`blocked_work_tags`) and 5-gram text overlap with held-out
+    benchmarks, and export a clean training manifest.
     """
     b5, bexact = build_leak_blocklist(blocked_texts)
     scopes = ["public", "private"] if include_private else ["public"]
@@ -174,7 +201,11 @@ def export_leak_filtered_manifest(
 
     kept = []
     skipped_leaked = 0
+    skipped_work = 0
     for rec in latest_by_id.values():
+        if _matches_blocked_work(rec, blocked_work_tags):
+            skipped_work += 1
+            continue
         txt = rec.get("gold_text", "")
         leaked = False
         for sp in _TG_OR_HAN_RE.findall(txt):
@@ -188,7 +219,12 @@ def export_leak_filtered_manifest(
 
     out_jsonl.parent.mkdir(parents=True, exist_ok=True)
     out_jsonl.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in kept) + ("\n" if kept else ""), encoding="utf-8")
-    return {"exported": len(kept), "skipped_leaked": skipped_leaked, "scopes": len(scopes)}
+    return {
+        "exported": len(kept),
+        "skipped_leaked": skipped_leaked,
+        "skipped_work": skipped_work,
+        "scopes": len(scopes),
+    }
 
 
 def main() -> None:
