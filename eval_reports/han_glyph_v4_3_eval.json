@@ -1,0 +1,17 @@
+{
+  "version": "vyutpatti-han-glyph-v4.3",
+  "trainedAt": "2026-12-27T23:10:19Z",
+  "gpu": "NVIDIA A100-SXM4-40GB",
+  "params": 9826576,
+  "vocabSize": 10500,
+  "onnxInt8SizeMB": 36.76,
+  "realMthv2TrainGlyphs": 51552,
+  "heldOutRealMthv2Val": {
+    "samples": 2500,
+    "top1": 0.9864,
+    "top5": 0.9944,
+    "top16": 0.9956
+  },
+  "promotedToProduction": true,
+  "elapsedSeconds": 1307.9
+}

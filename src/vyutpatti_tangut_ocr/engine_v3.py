@@ -13,17 +13,19 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import sys
 import time
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 import cv2
 import numpy as np
 
-from .bilm_v3 import VyutpattiBiLMV3
+from .bilm_v3 import VyutpattiBiLMV3, VyutpattiNgramLM
 from .glyph_v3 import VyutpattiGlyphV3, normalize_ink_96
+from .han_glyph_v4 import VyutpattiHanGlyphV4
 from .layout_v3 import segment_page_lines
 from .line_v3 import VyutpattiLineV3
 
@@ -46,6 +48,110 @@ def _is_tangut_char(ch: str) -> bool:
     return (0x17000 <= cp <= 0x187FF) or (0x18D00 <= cp <= 0x18D7F)
 
 
+def _is_han_char(ch: str) -> bool:
+    if not ch or len(ch) != 1:
+        return False
+    cp = ord(ch)
+    return (0x3400 <= cp <= 0x4DBF) or (0x4E00 <= cp <= 0x9FFF) or (0xF900 <= cp <= 0xFAFF)
+
+
+def _fuse_line_han_glyph_cands(
+    line_cands: List[Tuple[str, float]],
+    han_glyph_cands: List[Tuple[str, float]],
+    line_top1_prob: float,
+    *,
+    high_authority: bool = False,
+) -> List[Tuple[str, float]]:
+    """
+    Adaptive probability fusion between Line CTC per-char candidates and
+    upright HanGlyph-v4.3 ConvNeXt-Tiny + ArcFace candidates for low-confidence Han chars.
+    When `high_authority=True` (e.g., verifying smaller-vocab Line-v3.3 Han outputs with
+    the 10,500-char HanGlyph-v4.3 specialist), confident HanGlyph predictions can rescue
+    OOV/traditional Han characters even when the line model was overconfident.
+    """
+    if not han_glyph_cands:
+        return line_cands
+    if not line_cands:
+        return han_glyph_cands
+
+    top1_is_han = _is_han_char(line_cands[0][0])
+    if not top1_is_han:
+        han_mass = sum(float(p) for c, p in line_cands if _is_han_char(c))
+        if han_mass < 0.14 and float(han_glyph_cands[0][1]) < 0.82:
+            return line_cands
+        w_glyph = 0.42 if line_top1_prob < 0.55 else 0.28
+    elif high_authority:
+        if line_top1_prob < 0.55:
+            w_glyph = 0.78
+        elif line_top1_prob < 0.80:
+            w_glyph = 0.66
+        elif float(han_glyph_cands[0][1]) >= 0.86:
+            w_glyph = 0.58
+        else:
+            w_glyph = 0.40
+    elif line_top1_prob < 0.45:
+        w_glyph = 0.68
+    elif line_top1_prob < 0.65:
+        w_glyph = 0.54
+    else:
+        w_glyph = 0.44 if float(han_glyph_cands[0][1]) >= 0.90 else 0.38
+    w_line = 1.0 - w_glyph
+
+    scores: Dict[str, float] = {}
+    for ch, p in line_cands:
+        if top1_is_han and not _is_han_char(ch):
+            continue
+        scores[ch] = scores.get(ch, 0.0) + w_line * float(p)
+    for ch, p in han_glyph_cands:
+        if _is_han_char(ch):
+            g_scale = 1.0 if top1_is_han else min(1.0, 0.55 + sum(float(lp) for lc, lp in line_cands if _is_han_char(lc)))
+            scores[ch] = scores.get(ch, 0.0) + w_glyph * g_scale * float(p)
+
+    line_top5 = {c for c, _ in line_cands[:5]}
+    glyph_top5 = {c for c, _ in han_glyph_cands[:5]}
+    for ch in line_top5 & glyph_top5:
+        if ch in scores:
+            scores[ch] *= 1.18
+
+    if not scores:
+        return line_cands
+    ranked = sorted(scores.items(), key=lambda kv: -kv[1])[:16]
+    tot = sum(p for _, p in ranked) or 1.0
+    return [(c, round(p / tot, 6)) for c, p in ranked]
+
+
+def _rescore_han_run_ngram(
+    run_cands: List[List[Tuple[str, float]]],
+    han_ngram: VyutpattiNgramLM,
+    *,
+    alpha: float = 0.24,
+    gamma: float = 0.55,
+    beam_size: int = 12,
+    uncertain_thresh: float = 0.88,
+) -> List[str]:
+    """Conservative 5-gram Classical Han beam rescoring over uncertain positions in a Han run."""
+    n = len(run_cands)
+    if n < 2:
+        return [c[0][0] if c else "" for c in run_cands]
+    beams: List[Tuple[str, float]] = [("", 0.0)]
+    for i in range(n):
+        cands_i = run_cands[i]
+        if not cands_i:
+            continue
+        top1_ch, top1_p = cands_i[0]
+        # Lock high-confidence visual Han characters so LM never hallucinates over clear glyphs
+        step_cands = [(top1_ch, top1_p)] if float(top1_p) >= uncertain_thresh else cands_i[:10]
+        nxt: List[Tuple[str, float]] = []
+        for pre, sc in beams:
+            for ch, pv in step_cands:
+                vlp = math.log(max(float(pv), 1e-6))
+                ng = (han_ngram.logp(pre, ch) - gamma * han_ngram.logp("", ch)) if pre else 0.0
+                nxt.append((pre + ch, sc + vlp + alpha * ng))
+        nxt.sort(key=lambda x: -x[1])
+        beams = nxt[:beam_size]
+    return list(beams[0][0]) if beams else [c[0][0] if c else "" for c in run_cands]
+
+
 def _fuse_line_glyph_cands(
     line_cands: List[Tuple[str, float]],
     glyph_cands: List[Tuple[str, float]],
@@ -53,16 +159,26 @@ def _fuse_line_glyph_cands(
 ) -> List[Tuple[str, float]]:
     """
     Adaptive probability fusion between Line CTC per-char candidates and
-    upright Glyph-v3.1 Radical-ConvNeXt + ArcFace candidates.
+    upright Glyph-v4.2 Radical-ConvNeXt + ArcFace candidates.
     When Line confidence is low, Glyph receives higher authority.
+    Preserves non-Tangut line candidates in mixed Tangut-Han contexts so genuine
+    Han glyphs are only overridden when Glyph-v4.2 + CTC cross-script evidence is strong.
     """
     if not glyph_cands:
         return line_cands
     if not line_cands:
         return glyph_cands
 
-    # Smoothly shift weight toward Glyph-v3.1 when Line CTC confidence drops
-    if line_top1_prob < 0.45:
+    top1_is_tangut = _is_tangut_char(line_cands[0][0])
+
+    # Smoothly shift weight toward Glyph-v4.2 when Line CTC confidence drops
+    if not top1_is_tangut:
+        # Cross-script rescue mode: protect genuine Han characters unless Tangut evidence is strong
+        tg_mass = sum(float(p) for c, p in line_cands if _is_tangut_char(c))
+        if tg_mass < 0.12 and float(glyph_cands[0][1]) < 0.80:
+            return line_cands
+        w_glyph = 0.45 if line_top1_prob < 0.55 else 0.30
+    elif line_top1_prob < 0.45:
         w_glyph = 0.72
     elif line_top1_prob < 0.65:
         w_glyph = 0.58
@@ -72,11 +188,14 @@ def _fuse_line_glyph_cands(
 
     scores: Dict[str, float] = {}
     for ch, p in line_cands:
-        if _is_tangut_char(ch):
-            scores[ch] = scores.get(ch, 0.0) + w_line * float(p)
+        if top1_is_tangut and not _is_tangut_char(ch):
+            continue
+        scores[ch] = scores.get(ch, 0.0) + w_line * float(p)
     for ch, p in glyph_cands:
         if _is_tangut_char(ch):
-            scores[ch] = scores.get(ch, 0.0) + w_glyph * float(p)
+            # In cross-script mode, scale Tangut glyph prior slightly by line Tangut plausibility
+            g_scale = 1.0 if top1_is_tangut else min(1.0, 0.55 + sum(float(lp) for lc, lp in line_cands if _is_tangut_char(lc)))
+            scores[ch] = scores.get(ch, 0.0) + w_glyph * g_scale * float(p)
 
     # Small consensus bonus when both engines agree in their Top-5
     line_top5 = {c for c, _ in line_cands[:5]}
@@ -107,15 +226,26 @@ class VyutpattiOCREngine:
     ) -> None:
         self.home = ocr_home or default_ocr_home()
         self.glyph: Optional[VyutpattiGlyphV3] = None
+        self.han_glyph: Optional[VyutpattiHanGlyphV4] = None
         self.line: Optional[VyutpattiLineV3] = None
+        self.line_h: Optional[VyutpattiLineV3] = None
         self.line_hist: Optional[VyutpattiLineV3] = None
         self.bilm: Optional[VyutpattiBiLMV3] = None
+        self.han_ngram: Optional[VyutpattiNgramLM] = None
         self.vlm = None
 
         if load_glyph and (self.home / "glyph_v3" / "vyutpatti_glyph_v3.json").exists():
             self.glyph = VyutpattiGlyphV3(self.home / "glyph_v3", threads=threads)
+        if load_glyph and (self.home / "han_glyph_v4" / "vyutpatti_han_glyph_v4.json").exists():
+            self.han_glyph = VyutpattiHanGlyphV4(self.home / "han_glyph_v4", threads=threads)
         if load_line and (self.home / "line_v3" / "vyutpatti_line_v3.json").exists():
             self.line = VyutpattiLineV3(self.home / "line_v3", threads=threads)
+        if load_line and (self.home / "line_h_v4" / "vyutpatti_line_h_v4.json").exists():
+            self.line_h = VyutpattiLineV3(
+                self.home / "line_h_v4",
+                threads=threads,
+                meta_filename="vyutpatti_line_h_v4.json",
+            )
         if load_line and (self.home / "line_hist_v4" / "vyutpatti_line_hist_v4.json").exists():
             self.line_hist = VyutpattiLineV3(
                 self.home / "line_hist_v4",
@@ -127,6 +257,9 @@ class VyutpattiOCREngine:
                 self.bilm = VyutpattiBiLMV3(self.home / "bilm_v4", threads=threads)
             elif (self.home / "bilm_v3" / "vyutpatti_bilm_v3.json").exists():
                 self.bilm = VyutpattiBiLMV3(self.home / "bilm_v3", threads=threads)
+            han_ng_p = self.home / "bilm_v4" / "vyutpatti_han_ngram_v4.npz"
+            if han_ng_p.exists():
+                self.han_ngram = VyutpattiNgramLM(han_ng_p)
         if vlm_model:
             from .vlm_tier2 import VyutpattiVLMTier2
 
@@ -176,41 +309,82 @@ class VyutpattiOCREngine:
         cursive_boost: float = 0.0,
         use_bilm: bool = True,
         use_historical: bool = True,
+        lm_alpha: float = 0.0,
+        lm_gamma: float = 1.0,
+        tta_thresh: float = 0.0,
+        three_view_thresh: float = 0.62,
     ) -> Dict:
-        # Select dedicated 96px historical vertical recognizer when available
-        active_line = (
-            self.line_hist
-            if (vertical and use_historical and script in ("auto", "tangut") and self.line_hist is not None)
-            else self.line
-        )
+        # Smart branch routing:
+        #   - Vertical woodblock/manuscript -> 96px Line-Historical-V-v4
+        #   - Horizontal Tangut/Han/Mixed   -> 96px Line-H-v4 (when installed)
+        #   - IPA / Rhyme / IAST / Leipzig  -> 7-modality Line-v3.3
+        if vertical and use_historical and script in ("auto", "tangut", "han") and self.line_hist is not None:
+            active_line = self.line_hist
+            engine_tag = "line_hist_v4"
+        elif (not vertical) and script in ("auto", "tangut", "han") and self.line_h is not None:
+            active_line = self.line_h
+            engine_tag = "line_h_v4"
+        else:
+            active_line = self.line
+            engine_tag = "line_v3"
         draft = ""
         final = ""
-        cascade_meta: Dict = {"glyph_verified": 0, "bilm_changed": 0, "engine": "line_hist_v4" if active_line is self.line_hist else "line_v3"}
+        cascade_meta: Dict = {
+            "glyph_verified": 0,
+            "han_glyph_verified": 0,
+            "glyph_three_view": 0,
+            "cross_script_rescued": 0,
+            "bilm_changed": 0,
+            "han_lm_changed": 0,
+            "tta_used": False,
+            "ngram_fused": False,
+            "engine": engine_tag,
+        }
 
         if active_line is not None:
             if not use_cascade or script in ("ipa", "rhyme", "iast", "leipzig"):
                 draft = active_line.recognize_line(gray, script=script, vertical=vertical)
                 final = draft
             else:
-                aligned = active_line.recognize_with_alignment(gray, script=script, vertical=vertical)
+                ngram_lm = self.bilm.ngram if (use_bilm and self.bilm is not None) else None
+                use_shallow_lm = bool(ngram_lm is not None and lm_alpha > 0.0 and vertical and active_line is self.line_hist)
+                use_tta = tta_thresh if (vertical and active_line is self.line_hist) else 0.0
+                aligned = active_line.recognize_with_alignment(
+                    gray,
+                    script=script,
+                    vertical=vertical,
+                    ngram_lm=ngram_lm if use_shallow_lm else None,
+                    lm_alpha=lm_alpha if use_shallow_lm else 0.0,
+                    lm_gamma=lm_gamma,
+                    tta_thresh=use_tta,
+                )
+                cascade_meta["tta_used"] = bool(aligned.get("tta_used", False))
+                cascade_meta["ngram_fused"] = use_shallow_lm
                 draft = aligned["text"]
                 chars = list(draft)
                 spans = aligned["char_spans"]
                 probs = aligned["char_probs"]
                 char_topk = aligned.get("char_topk") or [[(c, p)] for c, p in zip(chars, probs)]
 
-                # Stage 2: Batched upright single-glyph re-verification on low-confidence Tangut chars
+                # Stage 2: Batched upright single-glyph re-verification on low-confidence Tangut
+                # and cross-script-ambiguous chars (3-view morphological ensemble for severe cases)
                 fused_cands: List[List[Tuple[str, float]]] = [list(c) for c in char_topk]
                 if self.glyph is not None and len(chars) == len(spans):
                     H, W = gray.shape[:2]
-                    batch_pos: List[int] = []
-                    batch_probs: List[float] = []
-                    batch_sq: List[np.ndarray] = []
+                    fast_pos: List[int] = []
+                    fast_probs: List[float] = []
+                    fast_sq: List[np.ndarray] = []
+                    hard_pos: List[int] = []
+                    hard_probs: List[float] = []
+                    hard_sq: List[np.ndarray] = []
+
                     for i, ch in enumerate(chars):
-                        if not _is_tangut_char(ch):
-                            continue
                         p_i = float(probs[i]) if i < len(probs) else 1.0
                         if p_i >= glyph_verify_thresh:
+                            continue
+                        is_tg = _is_tangut_char(ch)
+                        has_tg_alt = (not is_tg) and any(_is_tangut_char(c) for c, _ in fused_cands[i][:6])
+                        if not is_tg and not has_tg_alt:
                             continue
                         s0, s1 = spans[i]
                         if s1 - s0 < 6:
@@ -219,26 +393,96 @@ class VyutpattiOCREngine:
                         if crop.size == 0:
                             continue
                         sq = normalize_ink_96(crop)
-                        if sq is not None:
-                            batch_pos.append(i)
-                            batch_probs.append(p_i)
-                            batch_sq.append(sq)
-                    if batch_sq:
+                        if sq is None:
+                            continue
+                        if p_i < three_view_thresh:
+                            hard_pos.append(i)
+                            hard_probs.append(p_i)
+                            hard_sq.append(sq)
+                        else:
+                            fast_pos.append(i)
+                            fast_probs.append(p_i)
+                            fast_sq.append(sq)
+
+                    g_chars = self.glyph.chars
+                    for b_pos, b_probs, b_sq, use_3v in (
+                        (fast_pos, fast_probs, fast_sq, False),
+                        (hard_pos, hard_probs, hard_sq, True),
+                    ):
+                        if not b_sq:
+                            continue
                         g_probs, _, _ = self.glyph.infer_batch(
-                            batch_sq,
-                            three_view=False,
+                            b_sq,
+                            three_view=use_3v,
                             cursive_boost=cursive_boost,
                         )
-                        g_chars = self.glyph.chars
-                        for bi, pos_i in enumerate(batch_pos):
+                        for bi, pos_i in enumerate(b_pos):
+                            prev_ch = chars[pos_i]
                             pv = g_probs[bi]
                             top_ids = np.argsort(-pv)[:16]
                             g_cands = [(g_chars[int(j)], float(pv[int(j)])) for j in top_ids]
-                            fused_cands[pos_i] = _fuse_line_glyph_cands(fused_cands[pos_i], g_cands, batch_probs[bi])
+                            fused_cands[pos_i] = _fuse_line_glyph_cands(fused_cands[pos_i], g_cands, b_probs[bi])
                             chars[pos_i] = fused_cands[pos_i][0][0]
                             cascade_meta["glyph_verified"] += 1
+                            if use_3v:
+                                cascade_meta["glyph_three_view"] += 1
+                            if (not _is_tangut_char(prev_ch)) and _is_tangut_char(chars[pos_i]):
+                                cascade_meta["cross_script_rescued"] += 1
 
-                # Stage 3: Bidirectional BiLM rescoring over contiguous Tangut runs (length >= 2)
+                # Stage 2b: Batched upright single-Han verification (`HanGlyph-v4.3`) on low-confidence Han chars
+                if self.han_glyph is not None and len(chars) == len(spans):
+                    H, W = gray.shape[:2]
+                    han_high_auth = False
+                    han_thresh = glyph_verify_thresh
+                    h_fast_pos: List[int] = []
+                    h_fast_probs: List[float] = []
+                    h_fast_sq: List[np.ndarray] = []
+                    h_hard_pos: List[int] = []
+                    h_hard_probs: List[float] = []
+                    h_hard_sq: List[np.ndarray] = []
+                    for i, ch in enumerate(chars):
+                        p_i = float(probs[i]) if i < len(probs) else 1.0
+                        if p_i >= han_thresh:
+                            continue
+                        is_han = _is_han_char(ch)
+                        has_han_alt = (not is_han) and (p_i < glyph_verify_thresh) and any(_is_han_char(c) for c, _ in fused_cands[i][:6])
+                        if not is_han and not has_han_alt:
+                            continue
+                        s0, s1 = spans[i]
+                        if s1 - s0 < 6:
+                            continue
+                        crop = gray[max(0, s0) : min(H, s1), :] if vertical else gray[:, max(0, s0) : min(W, s1)]
+                        if crop.size == 0:
+                            continue
+                        sq = normalize_ink_96(crop)
+                        if sq is None:
+                            continue
+                        if p_i < three_view_thresh:
+                            h_hard_pos.append(i); h_hard_probs.append(p_i); h_hard_sq.append(sq)
+                        else:
+                            h_fast_pos.append(i); h_fast_probs.append(p_i); h_fast_sq.append(sq)
+
+                    for b_pos, b_probs, b_sq, use_3v in (
+                        (h_fast_pos, h_fast_probs, h_fast_sq, False),
+                        (h_hard_pos, h_hard_probs, h_hard_sq, True),
+                    ):
+                        if not b_sq:
+                            continue
+                        hg_cands_list = self.han_glyph.infer_batch_topk(b_sq, top_k=16, three_view=use_3v)
+                        for bi, pos_i in enumerate(b_pos):
+                            prev_ch = chars[pos_i]
+                            fused_cands[pos_i] = _fuse_line_han_glyph_cands(
+                                fused_cands[pos_i],
+                                hg_cands_list[bi],
+                                b_probs[bi],
+                                high_authority=han_high_auth,
+                            )
+                            chars[pos_i] = fused_cands[pos_i][0][0]
+                            cascade_meta["han_glyph_verified"] += 1
+                            if (not _is_han_char(prev_ch)) and _is_han_char(chars[pos_i]):
+                                cascade_meta["cross_script_rescued"] += 1
+
+                # Stage 3a: Bidirectional BiLM rescoring over contiguous Tangut runs (length >= 2)
                 if use_bilm and self.bilm is not None and chars:
                     n = len(chars)
                     idx_i = 0
@@ -261,6 +505,32 @@ class VyutpattiOCREngine:
                                         if new_ch != chars[idx_i + off]:
                                             chars[idx_i + off] = new_ch
                                             cascade_meta["bilm_changed"] += 1
+                            idx_i = j
+                        else:
+                            idx_i += 1
+
+                # Stage 3b: Classical Han 5-gram rescoring over contiguous Han runs (length >= 2)
+                if use_bilm and self.han_ngram is not None and chars:
+                    n = len(chars)
+                    idx_i = 0
+                    while idx_i < n:
+                        if _is_han_char(chars[idx_i]):
+                            j = idx_i
+                            while j < n and _is_han_char(chars[j]):
+                                j += 1
+                            if j - idx_i >= 2:
+                                run_cands = []
+                                for pos in range(idx_i, j):
+                                    han_only = [(c, p) for c, p in fused_cands[pos] if _is_han_char(c)]
+                                    if not han_only:
+                                        han_only = [(chars[pos], 1.0)]
+                                    run_cands.append(han_only)
+                                new_run = _rescore_han_run_ngram(run_cands, self.han_ngram)
+                                if len(new_run) == (j - idx_i):
+                                    for off, new_ch in enumerate(new_run):
+                                        if new_ch != chars[idx_i + off]:
+                                            chars[idx_i + off] = new_ch
+                                            cascade_meta["han_lm_changed"] += 1
                             idx_i = j
                         else:
                             idx_i += 1

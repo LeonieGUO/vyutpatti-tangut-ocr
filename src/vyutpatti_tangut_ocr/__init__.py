@@ -1,7 +1,7 @@
-"""Vyutpatti-Tangut-OCR v4.2: Clean-Room Multi-Script, Real 12th-Century Woodblock Tangut + MTHv2 96px Stride-4 Vertical, 3-Stage Cascade & Hybrid DocVLM Tangut OCR Suite."""
+"""Vyutpatti-Tangut-OCR v4.3: Clean-Room Multi-Script, Real 12th-Century Woodblock Tangut + MTHv2 Han (Line-H + Line-Historical-V + HanGlyph + Han 5-gram LM), 3-Stage Cascade & Hybrid DocVLM Tangut OCR Suite."""
 from __future__ import annotations
 
-__version__ = "4.2.0"
+__version__ = "4.3.0"
 
 __all__ = [
     "__version__",
@@ -15,6 +15,7 @@ __all__ = [
     "VyutpattiBiLMV3",
     "VyutpattiDocVLMv3",
     "VyutpattiGlyphV3",
+    "VyutpattiHanGlyphV4",
     "VyutpattiLineV3",
     "VyutpattiOCREngine",
     "VyutpattiVLMTier2",
@@ -38,6 +39,10 @@ def __getattr__(name: str):
         from .glyph_v3 import VyutpattiGlyphV3
 
         return VyutpattiGlyphV3
+    if name == "VyutpattiHanGlyphV4":
+        from .han_glyph_v4 import VyutpattiHanGlyphV4
+
+        return VyutpattiHanGlyphV4
     if name == "VyutpattiLineV3":
         from .line_v3 import VyutpattiLineV3
 
