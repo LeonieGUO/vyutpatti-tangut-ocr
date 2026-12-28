@@ -1,11 +1,12 @@
 """Vyutpatti-Tangut-OCR v4.6: Clean-Room Multi-Script Historical & Philological Tangut OCR Suite — CTC Phase-Calibrated Dual-Script 3-Stage Cascade (Line-Historical-V-v4.6 + Line-H-v4.6 Cyrillic/Space/Quotes + Glyph-v4.2 + HanGlyph-v4.3 + BiLM-v4 + Classical/Academic Han 5-gram LM) & Hybrid DocVLM."""
 from __future__ import annotations
 
-__version__ = "4.6.0"
+__version__ = "4.6.1"
 
 __all__ = [
     "__version__",
     "default_ocr_home",
+    "normalize_script_homoglyphs",
     "TeXConfig",
     "export_page_results_to_tex",
     "markdown_to_tex",
@@ -51,7 +52,7 @@ def __getattr__(name: str):
         from . import vlm_tier2
 
         return getattr(vlm_tier2, name)
-    if name in ("VyutpattiOCREngine", "default_ocr_home"):
+    if name in ("VyutpattiOCREngine", "default_ocr_home", "normalize_script_homoglyphs"):
         from . import engine_v3
 
         return getattr(engine_v3, name)

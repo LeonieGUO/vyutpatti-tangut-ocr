@@ -195,6 +195,38 @@ def summarize(subset_counts: Dict[str, Counter]) -> Dict:
     return {"overall": overall, "subsets": out_subsets}
 
 
+def check_promotion_gate(
+    current: Dict,
+    baseline: Dict,
+    *,
+    max_drop: float = 0.003,
+) -> Dict:
+    """
+    Verify that no subset's Tangut or Han accuracy drops more than `max_drop`
+    (default 0.3 percentage points) and overall CER does not regress.
+    """
+    cur_subs = current.get("subsets", {})
+    base_subs = baseline.get("subsets", {})
+    failures: List[str] = []
+
+    for sub in STANDARD_SUBSETS:
+        cs = cur_subs.get(sub)
+        bs = base_subs.get(sub)
+        if not cs or not bs:
+            continue
+        for key in ("tg_acc", "han_acc"):
+            cv, bv = cs.get(key), bs.get(key)
+            if cv is not None and bv is not None and (bv - cv) > max_drop:
+                failures.append(f"{sub}.{key} regressed: {bv*100:.2f}% -> {cv*100:.2f}% (drop {(bv-cv)*100:.2f} pts)")
+
+    cur_cer = current.get("overall", {}).get("overall_cer")
+    base_cer = baseline.get("overall", {}).get("overall_cer")
+    if cur_cer is not None and base_cer is not None and (cur_cer - base_cer) > max_drop:
+        failures.append(f"overall_cer regressed: {base_cer*100:.2f}% -> {cur_cer*100:.2f}%")
+
+    return {"passed": len(failures) == 0, "max_drop": max_drop, "failures": failures}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Evaluate Vyutpatti-Tangut-OCR on FlagRain/TangutOCR-Bench (read-only)")
     ap.add_argument(
@@ -204,13 +236,15 @@ def main() -> None:
     )
     ap.add_argument("--ocr-home", type=Path, default=None)
     ap.add_argument("--jobs", type=int, default=min(8, os.cpu_count() or 4))
-    ap.add_argument("--max-per-subset", type=int, default=0, help="0 = full 8,675 items; >0 = stratified fast eval")
+    ap.add_argument("--max-per-subset", type=int, default=0, help="0 = full 8,675 items (default); >0 = stratified fast eval")
     ap.add_argument("--cascade", action="store_true", help="Enable 3-stage cascade (Line + Glyph + BiLM)")
     ap.add_argument("--no-glyph", action="store_true")
     ap.add_argument("--no-bilm", action="store_true")
     ap.add_argument("--no-historical", action="store_true")
     ap.add_argument("--glyph-thresh", type=float, default=0.94)
     ap.add_argument("--cursive-boost", type=float, default=0.0)
+    ap.add_argument("--gate-baseline", type=Path, default=None, help="Optional baseline JSON to enforce promotion gate")
+    ap.add_argument("--max-drop", type=float, default=0.003, help="Max allowed per-subset accuracy drop for gate (default: 0.003)")
     ap.add_argument("--out", type=Path, default=None)
     args = ap.parse_args()
 
@@ -263,10 +297,24 @@ def main() -> None:
         "glyph_thresh": args.glyph_thresh,
     }
 
+    if args.gate_baseline and args.gate_baseline.exists():
+        base_obj = json.loads(args.gate_baseline.read_text(encoding="utf-8"))
+        # Support either flat summary JSON or nested {"full_8675_cascade": ...}
+        if "subsets" not in base_obj:
+            for k in ("full_8675_cascade", "vy", "stratified_576_cascade_v4_6"):
+                if isinstance(base_obj.get(k), dict) and "subsets" in base_obj[k]:
+                    base_obj = base_obj[k]
+                    break
+        gate = check_promotion_gate(summary, base_obj, max_drop=args.max_drop)
+        summary["promotion_gate"] = gate
+
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    if summary.get("promotion_gate") and not summary["promotion_gate"]["passed"]:
+        sys.exit(f"Promotion gate FAILED: {summary['promotion_gate']['failures']}")
 
 
 if __name__ == "__main__":
