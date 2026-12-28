@@ -28,6 +28,7 @@ from .sequence_ocr import (
     clean_ipa_seq,
     clean_rhyme_seq,
     constrained_ctc_beam,
+    merge_multiview_ctc_topk,
 )
 
 
@@ -395,6 +396,10 @@ class VyutpattiLineV3:
         vertical: bool = False,
         top_k: int = 8,
         beam_size: int = 12,
+        ngram_lm=None,
+        lm_alpha: float = 0.0,
+        lm_gamma: float = 0.75,
+        lm_beta: float = 0.0,
     ) -> List[Tuple[str, float]]:
         x = prepare_line_64(
             gray_or_ink,
@@ -418,7 +423,18 @@ class VyutpattiLineV3:
             "leipzig": self.tag_ids,
         }.get(script, self.all_ids)
 
-        raw = constrained_ctc_beam(idx, prob, self.charset, allowed, beam_size=beam_size, top_k=top_k * 2)
+        raw = constrained_ctc_beam(
+            idx,
+            prob,
+            self.charset,
+            allowed,
+            beam_size=beam_size,
+            top_k=top_k * 2,
+            ngram_lm=ngram_lm,
+            lm_alpha=lm_alpha,
+            lm_gamma=lm_gamma,
+            lm_beta=lm_beta,
+        )
         if script == "ipa":
             return [(clean_ipa_seq(s), p) for s, p in raw[:top_k] if clean_ipa_seq(s)]
         if script == "rhyme":
@@ -440,12 +456,21 @@ class VyutpattiLineV3:
         vertical: bool = False,
         beam_size: int = 12,
         char_top_k: int = 12,
+        ngram_lm=None,
+        lm_alpha: float = 0.0,
+        lm_gamma: float = 0.75,
+        lm_beta: float = 0.0,
+        tta_thresh: float = 0.0,
     ) -> Dict:
         """
         Recognize a line/column and also return mean per-character CTC confidence,
         valley-refined upright pixel spans `[(p0, p1), ...]` along the original unrotated
         reading axis (`y` for vertical columns, `x` for horizontal lines), and per-character
         Top-K visual CTC candidate distributions for downstream Glyph + BiLM cascade decoding.
+
+        Optionally fuses a 5-gram LM inside CTC Prefix Beam Search (`lm_alpha > 0`) and
+        runs batched 3-view morphological TTA (orig + 2x2 dilate + 2x2 erode) on weak lines
+        (`mean_prob < tta_thresh`).
         """
         x, meta = prepare_line_64_with_meta(
             gray_or_ink,
@@ -457,7 +482,7 @@ class VyutpattiLineV3:
             text_band=self.text_band,
         )
         if x is None or meta is None:
-            return {"text": "", "score": 0.0, "char_spans": [], "char_probs": [], "char_topk": []}
+            return {"text": "", "score": 0.0, "char_spans": [], "char_probs": [], "char_topk": [], "tta_used": False}
         idx, prob = self.sess.run(None, {"image": x[None, None]})
         allowed = {
             "auto": self.all_ids,
@@ -467,13 +492,58 @@ class VyutpattiLineV3:
             "iast": self.iast_ids,
             "leipzig": self.tag_ids,
         }.get(script, self.all_ids)
-        raw = constrained_ctc_beam(idx, prob, self.charset, allowed, beam_size=beam_size, top_k=2)
+        raw = constrained_ctc_beam(
+            idx,
+            prob,
+            self.charset,
+            allowed,
+            beam_size=beam_size,
+            top_k=2,
+            ngram_lm=ngram_lm,
+            lm_alpha=lm_alpha,
+            lm_gamma=lm_gamma,
+            lm_beta=lm_beta,
+        )
         if not raw or not raw[0][0]:
-            return {"text": "", "score": 0.0, "char_spans": [], "char_probs": [], "char_topk": []}
+            return {"text": "", "score": 0.0, "char_spans": [], "char_probs": [], "char_topk": [], "tta_used": False}
 
         text = raw[0][0]
         token_ids = [self.c2i.get(ch, 0) for ch in text]
         frame_spans, mean_p = _ctc_viterbi_char_frames(idx, prob, token_ids)
+
+        # Batched 3-view morphological TTA on weak lines (pixel-registered frames -> exact 1:1 fusion!)
+        tta_used = False
+        if tta_thresh > 0.0 and mean_p < tta_thresh and len(text) >= 1:
+            k2 = np.ones((2, 2), dtype=np.uint8)
+            x_dil = np.clip(0.5 * (x + cv2.dilate(x, k2, iterations=1)), 0.0, 1.0).astype(np.float32)
+            x_ero = np.clip(0.5 * (x + cv2.erode(x, k2, iterations=1)), 0.0, 1.0).astype(np.float32)
+            aux_batch = np.stack([x_dil, x_ero], axis=0)[:, None]
+            aux_idx, aux_prob = self.sess.run(None, {"image": aux_batch})
+            idx_f, prob_f = merge_multiview_ctc_topk(
+                [idx, aux_idx[0:1], aux_idx[1:2]],
+                [prob, aux_prob[0:1], aux_prob[1:2]],
+                weights=(0.50, 0.25, 0.25),
+                top_k=int(idx.shape[-1]),
+            )
+            raw_f = constrained_ctc_beam(
+                idx_f,
+                prob_f,
+                self.charset,
+                allowed,
+                beam_size=beam_size,
+                top_k=2,
+                ngram_lm=ngram_lm,
+                lm_alpha=lm_alpha,
+                lm_gamma=lm_gamma,
+                lm_beta=lm_beta,
+            )
+            if raw_f and raw_f[0][0]:
+                idx, prob = idx_f, prob_f
+                text = raw_f[0][0]
+                token_ids = [self.c2i.get(ch, 0) for ch in text]
+                frame_spans, mean_p = _ctc_viterbi_char_frames(idx, prob, token_ids)
+                tta_used = True
+
         idx2 = idx[0] if idx.ndim == 3 else idx
         prob2 = prob[0] if prob.ndim == 3 else prob
         T = int(idx2.shape[0])
@@ -507,4 +577,5 @@ class VyutpattiLineV3:
             "char_spans": char_spans,
             "char_probs": [round(float(p), 4) for _, _, p in frame_spans],
             "char_topk": char_topk,
+            "tta_used": tta_used,
         }

@@ -123,6 +123,55 @@ class TestV4Upgrades(unittest.TestCase):
         h_tb = int(((arr_tb > 0.25).mean(axis=1) > 0.10).sum())
         self.assertGreater(h_tb, h_std + 8)
 
+    def test_v43_han_glyph_fusion_and_cross_script_protection(self) -> None:
+        from vyutpatti_tangut_ocr.engine_v3 import _fuse_line_han_glyph_cands
+
+        # Low-confidence Han line char should be rescued by strong HanGlyph-v4.3 prediction
+        line_c = [("天", 0.36), ("夫", 0.30), ("大", 0.15)]
+        han_g = [("夫", 0.88), ("天", 0.06)]
+        fused = _fuse_line_han_glyph_cands(line_c, han_g, line_top1_prob=0.36)
+        self.assertEqual(fused[0][0], "夫")
+        self.assertAlmostEqual(sum(p for _, p in fused), 1.0, places=4)
+
+        # Genuine Tangut Top-1 with zero Han alt should NOT be overwritten by HanGlyph
+        tg_line = [("𗼇", 0.72), ("𗀀", 0.18)]
+        fused_tg = _fuse_line_han_glyph_cands(tg_line, [("天", 0.65)], line_top1_prob=0.72)
+        self.assertEqual(fused_tg[0][0], "𗼇")
+
+        # Cross-script rescue: Tangut misread as low-conf Han with Tangut in Top-5 gets rescued by Glyph
+        cross_line = [("人", 0.38), ("𗼇", 0.32), ("𗀀", 0.10)]
+        tg_g = [("𗼇", 0.90), ("𗀀", 0.05)]
+        fused_cross = _fuse_line_glyph_cands(cross_line, tg_g, line_top1_prob=0.38)
+        self.assertEqual(fused_cross[0][0], "𗼇")
+
+    def test_v43_multiview_ctc_merge_and_shallow_lm_beam(self) -> None:
+        from vyutpatti_tangut_ocr.sequence_ocr import constrained_ctc_beam, merge_multiview_ctc_topk
+
+        # Frame-aligned multi-view fusion should promote consensus candidate
+        v0_i = np.array([[[1, 2], [2, 1]]], dtype=np.int64)
+        v0_p = np.array([[[0.46, 0.44], [0.50, 0.40]]], dtype=np.float32)
+        v1_i = np.array([[[2, 1], [2, 1]]], dtype=np.int64)
+        v1_p = np.array([[[0.80, 0.15], [0.85, 0.10]]], dtype=np.float32)
+        mi, mp = merge_multiview_ctc_topk([v0_i, v1_i], [v0_p, v1_p], weights=(0.5, 0.5), top_k=2)
+        self.assertEqual(int(mi[0, 0, 0]), 2)
+        self.assertGreater(float(mp[0, 0, 0]), 0.60)
+
+        # Shallow LM fusion inside constrained_ctc_beam should prefer coherent Tangut bigram
+        class _DummyLM:
+            order = 3
+            def logp(self, ctx: str, ch: str) -> float:
+                if ctx == "𗼇" and ch == "𘂜":
+                    return -0.2
+                return -6.0
+
+        charset = ["", "𗼇", "𘂜", "𗀀"]
+        idx = np.array([[[1, 0], [0, 1], [3, 2]]], dtype=np.int64)
+        prob = np.array([[[0.95, 0.05], [0.95, 0.05], [0.52, 0.48]]], dtype=np.float32)
+        raw_no_lm = constrained_ctc_beam(idx, prob, charset, {0, 1, 2, 3}, beam_size=6, top_k=2, lm_alpha=0.0)
+        raw_lm = constrained_ctc_beam(idx, prob, charset, {0, 1, 2, 3}, beam_size=6, top_k=2, ngram_lm=_DummyLM(), lm_alpha=0.35, lm_gamma=1.0)
+        self.assertEqual(raw_no_lm[0][0], "𗼇𗀀")
+        self.assertEqual(raw_lm[0][0], "𗼇𘂜")
+
 
 if __name__ == "__main__":
     unittest.main()

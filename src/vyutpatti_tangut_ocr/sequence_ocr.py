@@ -69,6 +69,55 @@ def clean_iast_seq(text: str) -> str:
     return re.sub(r"\s+", " ", text.strip())
 
 
+def _is_tangut_cp(ch: str) -> bool:
+    if not ch or len(ch) != 1:
+        return False
+    cp = ord(ch)
+    return (0x17000 <= cp <= 0x187FF) or (0x18D00 <= cp <= 0x18D7F)
+
+
+def merge_multiview_ctc_topk(
+    idx_views: List[np.ndarray],
+    prob_views: List[np.ndarray],
+    weights: Tuple[float, ...] = (0.50, 0.25, 0.25),
+    top_k: int = 16,
+) -> Tuple[np.ndarray, np.ndarray]:
+    """
+    Fuse frame-aligned sparse top-K CTC probability tensors across multiple morphological views
+    (e.g., original + 2x2 dilate blend + 2x2 erode blend on the same normalized strip).
+    All views must share identical frame count `T`.
+    """
+    if len(idx_views) == 1:
+        return idx_views[0], prob_views[0]
+
+    v0_idx = idx_views[0][0] if idx_views[0].ndim == 3 else idx_views[0]
+    T = int(v0_idx.shape[0])
+    out_idx = np.zeros((1, T, top_k), dtype=np.int64)
+    out_prob = np.zeros((1, T, top_k), dtype=np.float32)
+
+    norm_idx = [arr[0] if arr.ndim == 3 else arr for arr in idx_views]
+    norm_prob = [arr[0] if arr.ndim == 3 else arr for arr in prob_views]
+    w_sum = sum(weights[: len(norm_idx)]) or 1.0
+    w_norm = [w / w_sum for w in weights[: len(norm_idx)]]
+
+    for t in range(T):
+        acc: Dict[int, float] = {}
+        for vi in range(len(norm_idx)):
+            w = w_norm[vi]
+            row_i = norm_idx[vi][t].tolist()
+            row_p = norm_prob[vi][t].tolist()
+            for cid, p in zip(row_i, row_p):
+                if p > 0.0:
+                    acc[cid] = acc.get(cid, 0.0) + w * float(p)
+        if not acc:
+            continue
+        ranked = sorted(acc.items(), key=lambda kv: -kv[1])[:top_k]
+        for j, (cid, p) in enumerate(ranked):
+            out_idx[0, t, j] = cid
+            out_prob[0, t, j] = p
+    return out_idx, out_prob
+
+
 def constrained_ctc_beam(
     idx: np.ndarray,
     prob: np.ndarray,
@@ -78,9 +127,14 @@ def constrained_ctc_beam(
     beam_size: int = 10,
     top_k: int = 8,
     min_frame_prob: float = 1e-4,
+    ngram_lm=None,
+    lm_alpha: float = 0.0,
+    lm_gamma: float = 0.75,
+    lm_beta: float = 0.0,
 ) -> List[Tuple[str, float]]:
     """
-    CTC prefix beam search strictly constrained to `allowed_ids` (must include 0 = blank).
+    CTC prefix beam search strictly constrained to `allowed_ids` (must include 0 = blank),
+    with optional 5-gram LM shallow fusion for contiguous Tangut character transitions.
 
     Re-normalizes per-frame probability mass over allowed tokens in the top-K frame
     predictions so out-of-script tokens (e.g., Chinese/Tangut chars in an IAST/IPA cell)
@@ -94,6 +148,9 @@ def constrained_ctc_beam(
     if T == 0:
         return []
 
+    use_lm = ngram_lm is not None and lm_alpha > 0.0
+    lm_order_ctx = max(1, int(getattr(ngram_lm, "order", 5)) - 1) if use_lm else 0
+    tg_flags = [_is_tangut_cp(c) for c in charset] if use_lm else []
     beams: Dict[Tuple[int, ...], Tuple[float, float]] = {(): (0.0, -math.inf)}
 
     for t in range(T):
@@ -121,13 +178,31 @@ def constrained_ctc_beam(
             if pre and pre[-1] in norm_lp:
                 nb_same[1] = _lse(nb_same[1], pnb + norm_lp[pre[-1]])
 
+            # Precompute trailing contiguous Tangut context once per beam prefix
+            tg_ctx = ""
+            if use_lm and pre:
+                ctx_chars: List[str] = []
+                for prev_k in reversed(pre):
+                    if prev_k < len(tg_flags) and tg_flags[prev_k]:
+                        ctx_chars.append(charset[prev_k])
+                        if len(ctx_chars) >= lm_order_ctx:
+                            break
+                    else:
+                        break
+                if ctx_chars:
+                    tg_ctx = "".join(reversed(ctx_chars))
+
             for k, lp_k in cands:
+                lm_add = 0.0
+                if use_lm and tg_ctx and k < len(tg_flags) and tg_flags[k]:
+                    ch = charset[k]
+                    lm_add = lm_alpha * (ngram_lm.logp(tg_ctx, ch) - lm_gamma * ngram_lm.logp("", ch)) + lm_beta
                 new_pre = pre + (k,)
                 nb_new = next_beams[new_pre]
                 if pre and k == pre[-1]:
-                    nb_new[1] = _lse(nb_new[1], pb + lp_k)
+                    nb_new[1] = _lse(nb_new[1], pb + lp_k + lm_add)
                 else:
-                    nb_new[1] = _lse(nb_new[1], ptot + lp_k)
+                    nb_new[1] = _lse(nb_new[1], ptot + lp_k + lm_add)
 
         ranked = sorted(
             next_beams.items(),
