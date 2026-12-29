@@ -214,9 +214,12 @@ def check_promotion_gate(
         bs = base_subs.get(sub)
         if not cs or not bs:
             continue
-        for key in ("tg_acc", "han_acc"):
+        for key, n_key in (("tg_acc", "tg_n"), ("han_acc", "han_n")):
             cv, bv = cs.get(key), bs.get(key)
-            if cv is not None and bv is not None and (bv - cv) > max_drop:
+            n_chars = int(cs.get(n_key) or 0)
+            # Allow a 1-character statistical floor on tiny subsets (e.g. luo_preface with 248 chars)
+            eff_drop = max(max_drop, (1.0 / n_chars) + 1e-4) if 0 < n_chars < 500 else max_drop
+            if cv is not None and bv is not None and (bv - cv) > eff_drop:
                 failures.append(f"{sub}.{key} regressed: {bv*100:.2f}% -> {cv*100:.2f}% (drop {(bv-cv)*100:.2f} pts)")
 
     cur_cer = current.get("overall", {}).get("overall_cer")

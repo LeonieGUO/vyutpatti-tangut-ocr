@@ -1,27 +1,28 @@
-# Vyutpatti-Tangut-OCR v4.6.1
+# Vyutpatti-Tangut-OCR v4.7
 
 **100% Clean-Room, Multi-Script Historical & Philological Tangut (西夏文) OCR Suite**
-**多文字西夏文歷史刻本／寫本與語言學對譯表 OCR 引擎（CTC 相位校準三級級聯 × 同形字語境校準 × `Line-Historical-V-v4.6` × 西里爾／彎引號／空格保留橫排 `Line-H-v4.6` × 1.28 萬真實 12 世紀雕版西夏字頭 `Glyph-v4.2` × 5.15 萬真實 MTHv2 刻本漢字 `HanGlyph-v4.3` × 6 層雙向語言模型 `BiLM-v4` × 古今漢語 5-gram LM、按文獻級隔離的主動學習飛輪、自動糾偏版面、混合式 `DocVLM-7B` 與獨立 XeLaTeX 匯出）**
+**多文字西夏文歷史刻本／寫本與語言學對譯表 OCR 引擎（無幀移字級弱列專家融合三級級聯 × 同形字語境校準 × `Line-Historical-V-v4.7` (17,913 詞表) × `Line-Manuscript-V-v4.7` 細筆寫本復讀 × 學術檢索橫排 `Line-H-v4.7` (`3.52%` CER) × 1.28 萬真實 12 世紀雕版西夏字頭 `Glyph-v4.2` × 類別平衡 11,700 刻本漢字 `HanGlyph-v4.4` (`99.12%` Top-1) × 6 層雙向語言模型 `BiLM-v4` × 古今漢語 5-gram LM、按文獻級隔離的主動學習飛輪、自動糾偏版面、混合式 `DocVLM-7B` 與獨立 XeLaTeX 匯出）**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![CPU ONNX on Hugging Face](https://img.shields.io/badge/HuggingFace-XiajieGuo%2Fvyutpatti--tangut--ocr-yellow)](https://huggingface.co/XiajieGuo/vyutpatti-tangut-ocr)
 [![DocVLM-7B on Hugging Face](https://img.shields.io/badge/HuggingFace-XiajieGuo%2Fvyutpatti--tangut--docvlm--7b--v3-orange)](https://huggingface.co/XiajieGuo/vyutpatti-tangut-docvlm-7b-v3)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-green)](pyproject.toml)
 
-`Vyutpatti-Tangut-OCR v4.6.1` is a fully independent, clean-room OCR suite engineered specifically for **Tangut philology, Khara-Khoto (黑水城) woodblock & brushed manuscripts, bilingual Tangut–Han editions, academic monographs, dictionaries, and CASS four-line / three-line interlinear tables (社科院「四行對譯法」／陀羅尼「三行對譯表」)**.
+`Vyutpatti-Tangut-OCR v4.7` is a fully independent, clean-room OCR suite engineered specifically for **Tangut philology, Khara-Khoto (黑水城) woodblock & brushed manuscripts, bilingual Tangut–Han editions, academic monographs, dictionaries, and CASS four-line / three-line interlinear tables (社科院「四行對譯法」／陀羅尼「三行對譯表」)**.
 
-All core pure-CPU neural models (`Vyutpatti-Line-Historical-V-v4.6`, `Vyutpatti-Line-H-v4.6`, `Vyutpatti-Glyph-v4.2`, `Vyutpatti-HanGlyph-v4.3`, `Vyutpatti-Line-v3.3`, `Vyutpatti-BiLM-v4` + `Han-Ngram-v4.6`) are trained from scratch by Vyutpatti, exported to compact **INT8 ONNX (~263.5 MB total pure-CPU suite, ~0.29 s cold load)**, and run fast on **pure CPU** with zero PyTorch requirement — paired with optional GPU **Hybrid Whole-Page `Vyutpatti-Tangut-DocVLM-7B-v3`** (`XiajieGuo/vyutpatti-tangut-docvlm-7b-v3`) and lightweight line proofreader (`XiajieGuo/vyutpatti-tangut-vlm-ocr-3b`).
+All core pure-CPU neural models (`Vyutpatti-Line-Historical-V-v4.7`, `Vyutpatti-Line-Manuscript-V-v4.7`, `Vyutpatti-Line-H-v4.7`, `Vyutpatti-Glyph-v4.2`, `Vyutpatti-HanGlyph-v4.4`, `Vyutpatti-Line-v3.3`, `Vyutpatti-BiLM-v4` + `Han-Ngram-v4.6`) are trained from scratch by Vyutpatti, exported to compact **INT8 ONNX (~314.5 MB total pure-CPU suite, ~0.35 s cold load)**, and run fast on **pure CPU** with zero PyTorch requirement — paired with optional GPU **Hybrid Whole-Page `Vyutpatti-Tangut-DocVLM-7B-v3`** (`XiajieGuo/vyutpatti-tangut-docvlm-7b-v3`) and lightweight line proofreader (`XiajieGuo/vyutpatti-tangut-vlm-ocr-3b`).
 
-### What's New in v4.6.1 — Homoglyph Normalization, Work-Level Leak Guard & Full 8,675-Row Promotion Gate
-1. **Context-Aware Cross-Script Homoglyph Normalization (`engine_v3.py`)**:
-   - Eliminates Cyrillic-in-Latin homoglyph leakage in alphanumeric monograph folio citations (`05а2` → `05a2`, `（в22a` → `（B22a`) and normalizes standalone Kangxi radical `囗` → lacuna `□` (while strictly preserving genuine Russian catalog citations `инв. №`, `П.К.Кознов`, and radical discussions like `囗部`).
-   - Cuts full 1,085-row `zzz_typeset` CER from `9.65%` → **`7.64%`** (`-2.01 pts`, Exact Match `49.03%` → **`57.88%`**) and full 8,675-row overall CER from `13.60%` → **`12.89%`** with zero regressions across all 8 subsets.
-2. **Work-Level Anti-Leakage & Promotion Gate (`feedback_flywheel.py`, `scripts/eval_tangutocr_bench.py`)**:
-   - Upgraded the active-learning flywheel from 5-gram filtering to **whole-work + 5-gram isolation** (`DEFAULT_BENCHMARK_WORK_TAGS`), and added `--gate-baseline` (default max allowed per-subset drop `0.3 pts`) on the full **8,675-row** benchmark.
-3. **Weak-Column Manuscript Specialist Hook (`v4.6.2`, `line_v3.py`, `engine_v3.py`)**:
-   - Added frame-registered CTC posterior fusion (`aux_line`, triggered only when vertical Tangut mean CTC confidence `< 0.85`, leaving high-confidence woodblock columns and Han glosses untouched) ready for optional `Line-Manuscript-V-v4.7` weights.
-4. **v4.6 Core Stack (`Line-Historical-V-v4.6`, `Line-H-v4.6`, CTC Phase-Calibrated 3-Stage Cascade)**:
-   - Systematic CTC leading-edge phase compensation (`+0.48×step` on 96px vertical columns, `+0.25×step` on 64px horizontal lines) unlocking calibrated Stage-2 `Glyph-v4.2` (`T=0.90`) and `HanGlyph-v4.3` fusion + adjacent-Han cross-script rescue.
+### What's New in v4.7 — Full 8,675-Row CER `10.20%` (`70.21%` Exact) & `zzz_typeset` `3.52%` CER
+1. **`Vyutpatti-Line-H-v4.7` (45.85 MB INT8 ONNX, `0.00%` Neg FPR)**:
+   - Restored full coverage of academic monograph index & concordance symbols (`/`, circled numerals `①–⑩`, middle dot `·`, lacuna markers `□`/`○`) alongside clean Latin-folio vs Russian-catalog (`инв. №`) separation and context-aware homoglyph normalization (`engine_v3.py`).
+   - Slashes full 1,085-row `zzz_typeset` CER from `9.65%` (v4.6.0) → `7.64%` (v4.6.1) → **`3.52%`** (**`99.54%` Tangut / `97.44%` Han / `82.58%` Exact Match**, more than **2.5× lower CER** than `mixocr-v4.9`'s `9.04%`).
+2. **Class-Balanced `Vyutpatti-HanGlyph-v4.4` (38.53 MB, 11,700 Han, `99.12%` Held-Out MTHv2 Top-1) + `Vyutpatti-Line-Historical-V-v4.7` (49.16 MB, 17,913 Vocab, `0.00%` Neg FPR)**:
+   - Expanded woodblock Han coverage (`10,500 → 11,700`) via official Unicode Consortium `Unihan_Variants.txt` (`kZVariant`/`kTraditionalVariant`) + MTHv2 observed characters (capturing woodblock variants such as `隂、皷、菓、躰、臈`), and capped per-character real MTHv2 sampling (`max_per_char=18` in `HanGlyph-v4.4`, `max_per_char=220` in short MTHv2 sub-columns) to eliminate Tripitaka mantra frequency skew (`縛→嚩 / 羅→囉 / 迎→迦`).
+   - Lifts full 8,675-row Overall Han from `79.15%` → **`82.77%`** (`zzz_wb` Han `68.17% → 73.94%`, **`+5.77 pts`**; `luo_glossary` Han `67.03% → 72.32%`, **`+5.29 pts`**).
+3. **Drift-Free Character-Level Weak-Column Specialist Fusion (`line_v3.py`, `engine_v3.py`)**:
+   - Independently decodes `Line-Manuscript-V-v4.7` on low-confidence vertical Tangut columns (`mean_prob < 0.85`) and merges length-aligned character Top-K distributions before Stage-2 `Glyph-v4.2` & Stage-3 `BiLM-v4` — immune to 1–2 frame CTC spike timing drift while improving `suijin741` (`14.67%` CER, `21.19%` exact), `gaowang` (`88.95%`, `40.00%` exact), and `jingang` (`96.63%`, `75.68%` exact).
+4. **Work-Level Anti-Leakage & Automated Full-Set Promotion Gate (`feedback_flywheel.py`, `scripts/eval_tangutocr_bench.py`)**:
+   - Enforces whole-work + 5-gram isolation (`DEFAULT_BENCHMARK_WORK_TAGS`) in the active-learning flywheel and `--gate-baseline` regression checks across all 8,675 rows.
 
 ---
 
@@ -61,44 +62,45 @@ Input Scan / PDF (Woodblock, Brushed Manuscript, or Academic Interlinear Monogra
 
 ---
 
-## Benchmarks (Verified Clean-Room v4.6, Strictly Zero-Leakage)
+## Benchmarks (Verified Clean-Room v4.7, Strictly Zero-Leakage)
 
 ### 1. Weight Footprint & CPU Load Speed
 
 | Component | Architecture | Format | Size |
 | :--- | :--- | :--- | ---: |
-| **Vyutpatti-Line-Historical-V-v4.6** | 96px Stride-4 TextBand 3-Strip CNN + 2L BiLSTM + 2L Transformer + EMA (16,713 tokens; 42.6k real short MTHv2 woodblock Han sub-columns + tight 2-char glosses + 12.8k real 12th-c. woodblock Tangut + thin-brush manuscript) | INT8 ONNX | **48.7 MB** |
-| **Vyutpatti-Line-H-v4.6** | 64px `MAX_W=2048` Expanded-Han Horizontal Mixed Tangut+Han+Cyrillic+Quotes+Space SVTR-CTC (17,346 tokens; 31 CJK font faces; `0.00%` Neg FPR) | INT8 ONNX | **45.9 MB** |
+| **Vyutpatti-Line-Historical-V-v4.7** | 96px Stride-4 TextBand 3-Strip CNN + 2L BiLSTM + 2L Transformer + EMA (17,913 tokens; Unihan/MTHv2 woodblock Han variants + class-balanced short MTHv2 sub-columns + 12.8k real 12th-c. woodblock Tangut; `0.00%` Neg FPR) | INT8 ONNX | **49.2 MB** |
+| **Vyutpatti-Line-Manuscript-V-v4.7** | 96px Stride-4 Weak-Column Thin-Brush Regular-Script Specialist (drift-free character-level Top-K fusion on weak vertical Tangut columns; `0.00%` Neg FPR) | INT8 ONNX | **48.7 MB** |
+| **Vyutpatti-Line-H-v4.7** | 64px `MAX_W=2048` Horizontal Mixed Tangut+Han+Cyrillic+Index (`/`, `①–⑩`, `·`, `□`, `○`)+Space SVTR-CTC (17,346 tokens; `0.00%` Neg FPR; `3.52%` CER on `zzz_typeset`) | INT8 ONNX | **45.9 MB** |
 | **Vyutpatti-Glyph-v4.2** | Radical-Aware ConvNeXt + ArcFace (6,176 Tangut + 402 IDS; phase-calibrated `T=0.90` Stage-2 fusion) | INT8 ONNX | **73.5 MB** |
-| **Vyutpatti-HanGlyph-v4.3** | ConvNeXt-Tiny + ArcFace (10,500 Traditional/Simplified/Woodblock Han; 51.5k real MTHv2 glyphs + 6 CJK fonts; `98.64%` held-out real Top-1) | INT8 ONNX | **36.8 MB** |
+| **Vyutpatti-HanGlyph-v4.4** | Class-Balanced ConvNeXt-Tiny + ArcFace (11,700 Traditional/Simplified/Woodblock Han; `max_per_char=18` MTHv2 + 6 CJK fonts; **`99.12%`** held-out real MTHv2 Top-1) | INT8 ONNX | **38.5 MB** |
 | **Vyutpatti-BiLM-v4 + Han-Ngram-v4.6** | 6L 384d Joint Bidirectional Masked Transformer (13.08M) + Tangut 5-gram + Classical/Academic Han 5-gram (4.30 MB) | INT8 ONNX + NPZ | **31.2 MB** |
 | **Vyutpatti-Line-v3.3** | Unified 7-Modality Real-PDF & Border-Robust SVTR-CTC (IPA / Rhyme / IAST / Leipzig, 11,867 tokens) | INT8 ONNX | **19.5 MB** |
 | **CASS Table Classifiers & Lexicon** | Pure-OpenCV geometric/visual heads + Tangut phonology index | NPZ + JSON | **8.0 MB** |
-| **Total Pure-CPU Suite** | **100% Clean-Room (`~/.vyutpatti-ocr`)** | **CPU ONNX** | **~263.5 MB** |
+| **Total Pure-CPU Suite** | **100% Clean-Room (`~/.vyutpatti-ocr`)** | **CPU ONNX** | **~314.5 MB** |
 | **Vyutpatti-Tangut-DocVLM-7B-v3** *(optional GPU)* | `Qwen2.5-VL-7B-Instruct` ViT+LLM LoRA `r=64` (supports `--docvlm-hybrid`) | PEFT Safetensors | **787 MB** |
 
-Cold-start CPU load time for the complete v4.6 pure-CPU stack: **~0.29 s** (Apple Silicon / x86 CPU).
+Cold-start CPU load time for the complete v4.7 pure-CPU stack: **~0.35 s** (Apple Silicon / x86 CPU).
 
 ### 2. Full `FlagRain/TangutOCR-Bench` Evaluation (All 8,675 Rows / 36,875 Chars, Full-Character Accounting)
 
-Evaluated across **all 8,675 rows** of all 8 subsets via `scripts/eval_tangutocr_bench.py --cascade` (`eval_reports/tangutocr_bench_v4_6_1_full_eval.json`, full-character Levenshtein accounting counting OOV and punctuation as errors; note that because error patterns were inspected across `v4.x` iterations, these numbers should be read alongside our blind `Tang. 5116` & unseen woodblock evaluations below rather than as a strict blind test):
+Evaluated across **all 8,675 rows** of all 8 subsets via `scripts/eval_tangutocr_bench.py --cascade` (`eval_reports/tangutocr_bench_v4_7_full_eval.json`, `eval_reports/h2h_v4_7_vs_mixocr_v4_9.json`, full-character Levenshtein accounting counting OOV and punctuation as errors; note that because error patterns were inspected across `v4.x` iterations, these numbers should be read alongside our blind `Tang. 5116` & unseen woodblock evaluations below rather than as a strict blind test):
 
-| Metric / Subset (Rows) | **`v4.6.1` Full 8,675-Row Cascade** | `v4.6.0` Full 8,675-Row | Reference: `mixocr-v4.9` (Same Scorer) |
-| :--- | :---: | :---: | :---: |
-| **Vertical Tangut Macro Acc.** | **`92.51%`** | `92.51%` | `95.25%` |
-| **Tangut Micro Acc.** | **`93.03%`** | `93.03%` | `95.49%` |
-| **Han Micro Acc.** | **`79.15%`** | `79.15%` | `83.45%` |
-| **Overall CER** | **`12.89%`** | `13.60%` | `10.43%` |
-| **Overall Exact Match** | **`63.80%`** | `62.70%` | `71.26%` |
-| `jinglu` (81 rows) | **`98.01%`** (`2.14%` CER, `72.8%` ex) | `98.01%` | `99.04%` (`1.11%` CER) |
-| `jingang` (329 rows) | **`96.34%`** (`3.85%` CER, `72.6%` ex) | `96.34%` | `97.95%` (`2.18%` CER) |
-| `luo_preface` (16 rows) | **`95.16%`** (`4.84%` CER, `50.0%` ex) | `95.16%` | `94.76%` (`5.24%` CER) |
-| `luo_glossary` (2,898 rows, Tg / Han) | **`92.64% / 67.03%`** (`19.14%` CER) | `92.64% / 67.03%` | `93.88% / 79.72%` (`14.44%` CER) |
-| `zzz_wb` (4,053 rows, Tg / Han) | **`89.98% / 68.17%`** (`20.21%` CER) | `89.98% / 68.17%` | `93.45% / 79.34%` (`14.39%` CER) |
-| `gaowang` (95 rows) | **`88.42%`** (`13.58%` CER) | `88.42%` | `93.21%` (`8.12%` CER) |
-| `suijin741` (118 rows) | **`87.05%`** (`15.35%` CER) | `87.05%` | `94.43%` (`8.40%` CER) |
-| `zzz_typeset` (1,085 rows, Tg / Han) | **`98.96% / 96.85%`** (**`7.64%` CER**, `57.9%` ex) | `98.96% / 96.85%` (`9.65%` CER) | `99.80% / 89.55%` (`9.04%` CER) |
-| **Non-Text Border FPR** (`Line-H-v4.6` & `Hist-V-v4.6`) | **`0.00%`** (`0/200`) | `0.00%` | — |
+| Metric / Subset (Rows) | **`v4.7.0` Full 8,675-Row Cascade** | `v4.6.1` Full 8,675-Row | `v4.6.0` Full 8,675-Row | Reference: `mixocr-v4.9` (Same Scorer) |
+| :--- | :---: | :---: | :---: | :---: |
+| **Overall CER** | **`10.20%`** | `12.89%` | `13.60%` | `10.43%` |
+| **Overall Exact Match** | **`70.21%`** | `63.80%` | `62.70%` | `71.26%` |
+| **Vertical Tangut Macro Acc.** | **`92.57%`** | `92.51%` | `92.51%` | `95.25%` |
+| **Tangut Micro Acc.** | **`93.21%`** | `93.03%` | `93.03%` | `95.49%` |
+| **Han Micro Acc.** | **`82.77%`** | `79.15%` | `79.15%` | `83.45%` |
+| `jinglu` (81 rows) | **`97.86%`** (`2.28%` CER, `70.4%` ex) | `98.01%` | `98.01%` | `99.04%` (`1.11%` CER) |
+| `jingang` (329 rows) | **`96.63%`** (`3.58%` CER, `75.7%` ex) | `96.34%` | `96.34%` | `97.95%` (`2.18%` CER) |
+| `luo_preface` (16 rows) | **`94.76%`** (`5.65%` CER) | `95.16%` | `95.16%` | `94.76%` (`5.24%` CER) |
+| `luo_glossary` (2,898 rows, Tg / Han) | **`92.41% / 72.32%`** (`16.72%` CER, `69.9%` ex) | `92.64% / 67.03%` | `92.64% / 67.03%` | `93.88% / 79.72%` (`14.44%` CER) |
+| `zzz_wb` (4,053 rows, Tg / Han) | **`90.36% / 73.94%`** (`17.32%` CER, `68.9%` ex) | `89.98% / 68.17%` | `89.98% / 68.17%` | `93.45% / 79.34%` (`14.39%` CER) |
+| `gaowang` (95 rows) | **`88.95%`** (`14.25%` CER, `40.0%` ex) | `88.42%` | `88.42%` | `93.21%` (`8.12%` CER) |
+| `suijin741` (118 rows) | **`87.05%`** (`14.67%` CER, `21.2%` ex) | `87.05%` | `87.05%` | `94.43%` (`8.40%` CER) |
+| `zzz_typeset` (1,085 rows, Tg / Han) | **`99.54% / 97.44%`** (**`3.52%` CER**, **`82.6%` ex**) | `98.96% / 96.85%` (`7.64%` CER) | `98.96% / 96.85%` (`9.65%` CER) | `99.80% / 89.55%` (`9.04%` CER) |
+| **Non-Text Border FPR** (`Line-H-v4.7` & `Hist-V-v4.7`) | **`0.00%`** (`0/200`) | `0.00%` | `0.00%` | — |
 
 <details>
 <summary>Historical fast-eval progression (576 stratified rows: 80/subset; note <code>luo_glossary</code> &amp; <code>zzz_wb</code> are under-weighted relative to the 8,675-row full set)</summary>

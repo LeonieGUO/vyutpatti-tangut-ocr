@@ -245,15 +245,21 @@ class TestV4Upgrades(unittest.TestCase):
         col = np.full((120, 48), 240, dtype=np.uint8)
         cv2.rectangle(col, (10, 20), (38, 100), 25, -1)
 
-        # Case 1: Weak Tangut column (p=0.52) -> triggers aux specialist and flips 𗼇 -> 𘂜
-        p_sess = _FakeSess(np.array([[[1, 2], [0, 1]]], np.int64), np.array([[[0.52, 0.40], [0.95, 0.05]]], np.float32))
-        a_sess = _FakeSess(np.array([[[2, 1], [0, 2]]], np.int64), np.array([[[0.90, 0.08], [0.95, 0.05]]], np.float32))
+        # Case 1: Weak 2-char Tangut column (p=0.52) -> triggers aux specialist and flips 𗼇𗼇 -> 𘂜𘂜
+        p_sess = _FakeSess(
+            np.array([[[1, 2], [0, 1], [1, 2], [0, 1]]], np.int64),
+            np.array([[[0.52, 0.40], [0.95, 0.05], [0.52, 0.40], [0.95, 0.05]]], np.float32),
+        )
+        a_sess = _FakeSess(
+            np.array([[[0, 2], [2, 1], [0, 2], [2, 1]]], np.int64),  # shifted 1 frame vs primary!
+            np.array([[[0.95, 0.05], [0.90, 0.08], [0.95, 0.05], [0.90, 0.08]]], np.float32),
+        )
         r1 = _make_line(p_sess, charset).recognize_with_alignment(
             col, vertical=True, aux_line=_make_line(a_sess, charset), aux_thresh=0.85, aux_weight=0.52, aux_tangut_only=True
         )
         self.assertTrue(r1["aux_used"])
         self.assertEqual(a_sess.calls, 1)
-        self.assertEqual(r1["text"], "𘂜")
+        self.assertEqual(r1["text"], "𘂜𘂜")
 
         # Case 2: High-confidence Tangut column (p=0.95) -> must SKIP aux specialist
         p_hi = _FakeSess(np.array([[[1, 2], [0, 1]]], np.int64), np.array([[[0.95, 0.03], [0.95, 0.05]]], np.float32))
