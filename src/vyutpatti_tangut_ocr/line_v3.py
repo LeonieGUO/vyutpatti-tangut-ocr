@@ -543,47 +543,6 @@ class VyutpattiLineV3:
         token_ids = [self.c2i.get(ch, 0) for ch in text]
         frame_spans, mean_p = _ctc_viterbi_char_frames(idx, prob, token_ids)
 
-        # Frame-registered weak-column specialist CTC fusion (e.g. brushed manuscript re-reader)
-        aux_used = False
-        if (
-            aux_line is not None
-            and vertical
-            and aux_thresh > 0.0
-            and mean_p < aux_thresh
-            and len(text) >= 1
-            and aux_line.charset == self.charset
-            and aux_line.img_h == self.img_h
-        ):
-            n_tg = sum(1 for ch in text if 0x17000 <= ord(ch) <= 0x18DFF)
-            if (not aux_tangut_only) or (n_tg >= max(1, int(len(text) * 0.5))):
-                aux_idx, aux_prob = aux_line.sess.run(None, {"image": x[None, None]})
-                if aux_idx.shape[:2] == idx.shape[:2]:
-                    w_aux = min(max(float(aux_weight), 0.1), 0.85)
-                    idx_m, prob_m = merge_multiview_ctc_topk(
-                        [idx, aux_idx],
-                        [prob, aux_prob],
-                        weights=(1.0 - w_aux, w_aux),
-                        top_k=int(idx.shape[-1]),
-                    )
-                    raw_m = constrained_ctc_beam(
-                        idx_m,
-                        prob_m,
-                        self.charset,
-                        allowed,
-                        beam_size=beam_size,
-                        top_k=2,
-                        ngram_lm=ngram_lm,
-                        lm_alpha=lm_alpha,
-                        lm_gamma=lm_gamma,
-                        lm_beta=lm_beta,
-                    )
-                    if raw_m and raw_m[0][0]:
-                        idx, prob = idx_m, prob_m
-                        text = raw_m[0][0]
-                        token_ids = [self.c2i.get(ch, 0) for ch in text]
-                        frame_spans, mean_p = _ctc_viterbi_char_frames(idx, prob, token_ids)
-                        aux_used = True
-
         # Batched 3-view morphological TTA on weak lines (pixel-registered frames -> exact 1:1 fusion!)
         tta_used = False
         if tta_thresh > 0.0 and mean_p < tta_thresh and len(text) >= 1:
@@ -625,33 +584,120 @@ class VyutpattiLineV3:
             gray_or_ink, frame_spans, T, meta, vertical=vertical, phase_shift=phase_shift
         )
 
-        # Aggregate per-character Top-K visual CTC candidates across each character's frame span
-        char_topk: List[List[Tuple[str, float]]] = []
-        for k, (t0, t1, pk) in enumerate(frame_spans):
-            ch_top1 = text[k]
-            agg: Dict[str, float] = {ch_top1: max(float(pk), 1e-4)}
-            lo = max(0, t0)
-            hi = min(T - 1, t1)
-            for t in range(lo, hi + 1):
-                for j in range(idx2.shape[1]):
-                    cid = int(idx2[t, j])
-                    if cid == 0 or cid not in allowed or cid >= len(self.charset):
-                        continue
-                    ch = self.charset[cid]
-                    if not ch:
-                        continue
-                    p = float(prob2[t, j])
-                    if p > agg.get(ch, 0.0):
-                        agg[ch] = p
-            items = sorted(agg.items(), key=lambda kv: -kv[1])[:char_top_k]
-            tot = sum(p for _, p in items) or 1.0
-            char_topk.append([(c, round(p / tot, 6)) for c, p in items])
+        def _extract_char_topk(
+            i2: np.ndarray,
+            p2: np.ndarray,
+            f_spans: List[Tuple[int, int, float]],
+            txt_s: str,
+            cset: List[str],
+            allow_ids: Set[int],
+        ) -> List[List[Tuple[str, float]]]:
+            t_len = int(i2.shape[0])
+            out_tk: List[List[Tuple[str, float]]] = []
+            for k, (t0, t1, pk) in enumerate(f_spans):
+                ch_top1 = txt_s[k]
+                agg: Dict[str, float] = {ch_top1: max(float(pk), 1e-4)}
+                lo = max(0, t0)
+                hi = min(t_len - 1, t1)
+                for t in range(lo, hi + 1):
+                    for j in range(i2.shape[1]):
+                        cid = int(i2[t, j])
+                        if cid == 0 or cid not in allow_ids or cid >= len(cset):
+                            continue
+                        ch = cset[cid]
+                        if not ch:
+                            continue
+                        p = float(p2[t, j])
+                        if p > agg.get(ch, 0.0):
+                            agg[ch] = p
+                items = sorted(agg.items(), key=lambda kv: -kv[1])[:char_top_k]
+                tot = sum(p for _, p in items) or 1.0
+                out_tk.append([(c, round(p / tot, 6)) for c, p in items])
+            return out_tk
+
+        char_topk = _extract_char_topk(idx2, prob2, frame_spans, text, self.charset, allowed)
+        char_probs = [round(float(p), 4) for _, _, p in frame_spans]
+
+        # Drift-free character-level specialist fusion on weak vertical Tangut columns:
+        # Independently decodes `aux_line` so 1-2 frame CTC spike timing drift between
+        # independently fine-tuned models never blurs spikes or shifts Stage-2 glyph crops!
+        aux_used = False
+        if (
+            aux_line is not None
+            and vertical
+            and aux_thresh > 0.0
+            and mean_p < aux_thresh
+            and len(text) >= 2
+            and aux_line.img_h == self.img_h
+        ):
+            n_tg = sum(1 for ch in text if 0x17000 <= ord(ch) <= 0x18DFF)
+            if (not aux_tangut_only) or (n_tg >= max(2, int(len(text) * 0.7))):
+                aux_idx, aux_prob = aux_line.sess.run(None, {"image": x[None, None]})
+                aux_allow = aux_line.tangut_ids if script == "tangut" else aux_line.all_ids
+                raw_a = constrained_ctc_beam(
+                    aux_idx,
+                    aux_prob,
+                    aux_line.charset,
+                    aux_allow,
+                    beam_size=beam_size,
+                    top_k=2,
+                    ngram_lm=ngram_lm,
+                    lm_alpha=lm_alpha,
+                    lm_gamma=lm_gamma,
+                    lm_beta=lm_beta,
+                )
+                if raw_a and raw_a[0][0]:
+                    a_txt = raw_a[0][0]
+                    a_tids = [aux_line.c2i.get(ch, 0) for ch in a_txt]
+                    a_fspans, a_mean_p = _ctc_viterbi_char_frames(aux_idx, aux_prob, a_tids)
+                    ai2 = aux_idx[0] if aux_idx.ndim == 3 else aux_idx
+                    ap2 = aux_prob[0] if aux_prob.ndim == 3 else aux_prob
+                    a_topk = _extract_char_topk(ai2, ap2, a_fspans, a_txt, aux_line.charset, aux_allow)
+                    if len(a_txt) == len(text):
+                        w_aux = min(max(float(aux_weight), 0.10), 0.75)
+                        w_pri = 1.0 - w_aux
+                        new_chars: List[str] = []
+                        new_probs: List[float] = []
+                        new_topk: List[List[Tuple[str, float]]] = []
+                        for k in range(len(text)):
+                            sc: Dict[str, float] = {}
+                            for c, p in char_topk[k]:
+                                sc[c] = sc.get(c, 0.0) + w_pri * float(p)
+                            for c, p in a_topk[k]:
+                                sc[c] = sc.get(c, 0.0) + w_aux * float(p)
+                            pri_top3 = {c for c, _ in char_topk[k][:3]}
+                            aux_top3 = {c for c, _ in a_topk[k][:3]}
+                            for c in pri_top3 & aux_top3:
+                                if c in sc:
+                                    sc[c] *= 1.15
+                            ranked = sorted(sc.items(), key=lambda kv: -kv[1])[:char_top_k]
+                            tot = sum(p for _, p in ranked) or 1.0
+                            normed = [(c, round(p / tot, 6)) for c, p in ranked]
+                            new_topk.append(normed)
+                            new_chars.append(normed[0][0])
+                            new_probs.append(round(w_pri * char_probs[k] + w_aux * float(a_fspans[k][2]), 4))
+                        text = "".join(new_chars)
+                        char_topk = new_topk
+                        char_probs = new_probs
+                        mean_p = float(np.mean(char_probs)) if char_probs else mean_p
+                        aux_used = True
+                    elif a_mean_p >= mean_p + 0.08:
+                        a_T = int(ai2.shape[0])
+                        a_ps = float(aux_line.meta.get("ctcPhaseShift", phase_shift))
+                        text = a_txt
+                        char_topk = a_topk
+                        char_probs = [round(float(p), 4) for _, _, p in a_fspans]
+                        char_spans = _refine_char_pixel_spans(
+                            gray_or_ink, a_fspans, a_T, meta, vertical=vertical, phase_shift=a_ps
+                        )
+                        mean_p = a_mean_p
+                        aux_used = True
 
         return {
             "text": text,
             "score": round(float(mean_p), 4),
             "char_spans": char_spans,
-            "char_probs": [round(float(p), 4) for _, _, p in frame_spans],
+            "char_probs": char_probs,
             "char_topk": char_topk,
             "tta_used": tta_used,
             "aux_used": aux_used,
