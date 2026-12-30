@@ -476,6 +476,9 @@ class VyutpattiLineV3:
         aux_thresh: float = 0.85,
         aux_weight: float = 0.52,
         aux_tangut_only: bool = True,
+        aux_han_line: Optional["VyutpattiLineV3"] = None,
+        aux_han_thresh: float = 1.01,
+        aux_han_weight: float = 0.60,
     ) -> Dict:
         """
         Recognize a line/column and also return mean per-character CTC confidence,
@@ -693,6 +696,103 @@ class VyutpattiLineV3:
                         mean_p = a_mean_p
                         aux_used = True
 
+        # Drift-free character-level dedicated Vertical Han specialist fusion on pure-Han
+        # vertical columns (e.g. woodblock bilingual gloss boxes in zzz_wb / luo_glossary):
+        # Strictly skips columns with strong Tangut mass so Stage-2 Tangut cross-script rescue
+        # is never hijacked; strips spurious low-prob Tangut bleed when Line-Han-V is confident;
+        # rescues boundary-dropped Han chars (e.g. 令->勒令, 阿力->阿力傍); and keeps confidence
+        # conservative (<= 0.72) on disagreement so Stage-2 upright HanGlyph-v4.4 always arbitrates!
+        han_aux_used = False
+        if (
+            aux_han_line is not None
+            and vertical
+            and aux_han_thresh > 0.0
+            and len(text) >= 1
+            and aux_han_line.img_h == self.img_h
+        ):
+            n_han = sum(1 for ch in text if (0x3400 <= ord(ch) <= 0x4DBF or 0x4E00 <= ord(ch) <= 0x9FFF))
+            if len(text) == 1:
+                has_tg_mass = sum(float(p) for c, p in char_topk[0] if 0x17000 <= ord(c) <= 0x18DFF) >= 0.22
+            else:
+                has_tg_mass = (
+                    float(np.mean([sum(float(p) for c, p in tk if 0x17000 <= ord(c) <= 0x18DFF) for tk in char_topk]))
+                    >= 0.25
+                )
+            min_p = min(char_probs) if char_probs else 1.0
+            is_han_col = (n_han == len(text)) and (not has_tg_mass) and (
+                mean_p < aux_han_thresh or min_p < 0.90
+            )
+            if is_han_col:
+                h_idx, h_prob = aux_han_line.sess.run(None, {"image": x[None, None]})
+                raw_h = constrained_ctc_beam(
+                    h_idx,
+                    h_prob,
+                    aux_han_line.charset,
+                    aux_han_line.all_ids,
+                    beam_size=beam_size,
+                    top_k=2,
+                )
+                if raw_h and raw_h[0][0]:
+                    h_txt = raw_h[0][0]
+                    h_tids = [aux_han_line.c2i.get(ch, 0) for ch in h_txt]
+                    h_fspans, h_mean_p = _ctc_viterbi_char_frames(h_idx, h_prob, h_tids)
+                    hi2 = h_idx[0] if h_idx.ndim == 3 else h_idx
+                    hp2 = h_prob[0] if h_prob.ndim == 3 else h_prob
+                    h_topk = _extract_char_topk(hi2, hp2, h_fspans, h_txt, aux_han_line.charset, aux_han_line.all_ids)
+                    if len(h_txt) == len(text):
+                        w_h = min(max(float(aux_han_weight), 0.15), 0.72)
+                        w_p = 1.0 - w_h
+                        new_chars_h: List[str] = []
+                        new_probs_h: List[float] = []
+                        new_topk_h: List[List[Tuple[str, float]]] = []
+                        for k in range(len(text)):
+                            sc: Dict[str, float] = {}
+                            for c, p in char_topk[k]:
+                                if h_mean_p >= 0.72 and (0x17000 <= ord(c) <= 0x18DFF):
+                                    continue
+                                sc[c] = sc.get(c, 0.0) + w_p * float(p)
+                            for c, p in h_topk[k]:
+                                sc[c] = sc.get(c, 0.0) + w_h * float(p)
+                            pri_top3 = {c for c, _ in char_topk[k][:3]}
+                            h_top3 = {c for c, _ in h_topk[k][:3]}
+                            for c in pri_top3 & h_top3:
+                                if c in sc:
+                                    sc[c] *= 1.18
+                            ranked = sorted(sc.items(), key=lambda kv: -kv[1])[:char_top_k]
+                            tot = sum(p for _, p in ranked) or 1.0
+                            normed = [(c, round(p / tot, 6)) for c, p in ranked]
+                            new_topk_h.append(normed)
+                            new_chars_h.append(normed[0][0])
+                            pk_p, pk_h = float(char_probs[k]), float(h_fspans[k][2])
+                            if text[k] != h_txt[k]:
+                                new_probs_h.append(round(min(pk_p, pk_h, 0.72), 4))
+                            else:
+                                new_probs_h.append(round(w_p * pk_p + w_h * pk_h, 4))
+                        text = "".join(new_chars_h)
+                        char_topk = new_topk_h
+                        char_probs = new_probs_h
+                        mean_p = float(np.mean(char_probs)) if char_probs else mean_p
+                        han_aux_used = True
+                    elif 1 <= len(h_txt) <= 8:
+                        shared = sum(1 for c in text if c in h_txt)
+                        is_boundary_rescue = (
+                            (len(h_txt) == len(text) + 1)
+                            and (shared >= max(1, len(text) - 1))
+                            and (h_mean_p >= 0.62)
+                        )
+                        is_much_stronger = (h_mean_p >= mean_p + 0.12) and (h_mean_p >= 0.75)
+                        if is_boundary_rescue or is_much_stronger:
+                            h_T = int(hi2.shape[0])
+                            h_ps = float(aux_han_line.meta.get("ctcPhaseShift", phase_shift))
+                            text = h_txt
+                            char_topk = h_topk
+                            char_probs = [round(min(float(p), 0.78), 4) for _, _, p in h_fspans]
+                            char_spans = _refine_char_pixel_spans(
+                                gray_or_ink, h_fspans, h_T, meta, vertical=vertical, phase_shift=h_ps
+                            )
+                            mean_p = float(np.mean(char_probs)) if char_probs else h_mean_p
+                            han_aux_used = True
+
         return {
             "text": text,
             "score": round(float(mean_p), 4),
@@ -701,4 +801,5 @@ class VyutpattiLineV3:
             "char_topk": char_topk,
             "tta_used": tta_used,
             "aux_used": aux_used,
+            "han_aux_used": han_aux_used,
         }
