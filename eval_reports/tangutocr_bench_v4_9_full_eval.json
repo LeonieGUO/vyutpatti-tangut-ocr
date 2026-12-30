@@ -1,0 +1,136 @@
+{
+  "overall": {
+    "rows": 8675,
+    "chars": 36875,
+    "vertical_tangut_macro_acc": 0.9434,
+    "tangut_micro_acc": 0.948,
+    "han_micro_acc": 0.8411,
+    "overall_cer": 0.089,
+    "overall_exact": 0.7374
+  },
+  "subsets": {
+    "gaowang": {
+      "rows": 95,
+      "chars": 751,
+      "tg_n": 751,
+      "tg_acc": 0.9241,
+      "han_n": 0,
+      "han_acc": null,
+      "cer": 0.0852,
+      "exact": 0.5789
+    },
+    "jingang": {
+      "rows": 329,
+      "chars": 3713,
+      "tg_n": 3713,
+      "tg_acc": 0.9795,
+      "han_n": 0,
+      "han_acc": null,
+      "cer": 0.0207,
+      "exact": 0.848
+    },
+    "jinglu": {
+      "rows": 81,
+      "chars": 1357,
+      "tg_n": 1357,
+      "tg_acc": 0.9875,
+      "han_n": 0,
+      "han_acc": null,
+      "cer": 0.0133,
+      "exact": 0.8395
+    },
+    "luo_glossary": {
+      "rows": 2898,
+      "chars": 6966,
+      "tg_n": 3924,
+      "tg_acc": 0.9373,
+      "han_n": 3042,
+      "han_acc": 0.7439,
+      "cer": 0.1513,
+      "exact": 0.7277
+    },
+    "luo_preface": {
+      "rows": 16,
+      "chars": 248,
+      "tg_n": 248,
+      "tg_acc": 0.9435,
+      "han_n": 0,
+      "han_acc": null,
+      "cer": 0.0565,
+      "exact": 0.4375
+    },
+    "suijin741": {
+      "rows": 118,
+      "chars": 1166,
+      "tg_n": 1166,
+      "tg_acc": 0.9082,
+      "han_n": 0,
+      "han_acc": null,
+      "cer": 0.0952,
+      "exact": 0.3559
+    },
+    "zzz_wb": {
+      "rows": 4053,
+      "chars": 9737,
+      "tg_n": 5477,
+      "tg_acc": 0.9235,
+      "han_n": 4260,
+      "han_acc": 0.7624,
+      "cer": 0.1526,
+      "exact": 0.7259
+    },
+    "zzz_typeset": {
+      "rows": 1085,
+      "chars": 12937,
+      "tg_n": 1534,
+      "tg_acc": 0.9948,
+      "han_n": 4728,
+      "han_acc": 0.9744,
+      "cer": 0.0353,
+      "exact": 0.8249
+    }
+  },
+  "unihan_normalized": {
+    "rows": 8675,
+    "chars": 36875,
+    "vertical_tangut_macro_acc": 0.9434,
+    "tangut_micro_acc": 0.948,
+    "han_micro_acc": 0.8504,
+    "overall_cer": 0.0859,
+    "overall_exact": 0.7463
+  },
+  "elapsed_seconds": 402.47,
+  "config": {
+    "max_per_subset": 0,
+    "cascade": true,
+    "use_glyph": true,
+    "use_bilm": true,
+    "use_historical": true,
+    "glyph_thresh": 0.94,
+    "defocus_px": 0,
+    "split": "full"
+  },
+  "promotion_gate": {
+    "passed": false,
+    "max_drop": 0.003,
+    "failures": [
+      "suijin741.tg_acc regressed: 91.42% -> 90.82% (drop 0.60 pts)"
+    ]
+  },
+  "version": "4.9.0",
+  "blind_unseen_manuscripts": {
+    "vimalakirti_unseen_48_cols_raw_ms": 0.9251,
+    "inv574_semicursive_unseen_4_plates_32_cols_cascade": {
+      "acc": 0.9452,
+      "cer": 0.0663,
+      "baseline_v48_acc": 0.8833,
+      "baseline_v48_cer": 0.1282
+    },
+    "defocus_16px_576_rows": {
+      "v48_vert_tg": 0.7197,
+      "v48_cer": 0.3027,
+      "v49_vert_tg": 0.7404,
+      "v49_cer": 0.2783
+    }
+  }
+}
