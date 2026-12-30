@@ -281,6 +281,69 @@ class TestV4Upgrades(unittest.TestCase):
         self.assertEqual(a_han.calls, 0)
         self.assertEqual(r3["text"], "天")
 
+    def test_v48_weak_column_vertical_han_specialist_fusion(self) -> None:
+        from vyutpatti_tangut_ocr.line_v3 import VyutpattiLineV3
+
+        class _FakeSess:
+            def __init__(self, idx_arr, prob_arr):
+                self.idx_arr = idx_arr
+                self.prob_arr = prob_arr
+                self.calls = 0
+
+            def run(self, _out, _feed):
+                self.calls += 1
+                return self.idx_arr, self.prob_arr
+
+        def _make_line(sess, charset):
+            obj = VyutpattiLineV3.__new__(VyutpattiLineV3)
+            obj.meta = {"ctcPhaseShift": 0.48}
+            obj.charset = charset
+            obj.c2i = {c: i for i, c in enumerate(charset)}
+            obj.img_h = 96
+            obj.max_w = 1536
+            obj.robust_ink = True
+            obj.text_band = True
+            obj.vertical_mode = "rot90"
+            obj.sess = sess
+            obj.all_ids = set(range(len(charset)))
+            obj.tangut_ids = {0, 1}
+            obj.ipa_ids = {0}
+            obj.rhyme_ids = {0}
+            obj.iast_ids = {0}
+            obj.tag_ids = {0}
+            return obj
+
+        pri_charset = ["", "𗼇", "天", "夫"]
+        han_charset = ["", "天", "夫"]  # Han-only specialist vocab!
+        col = np.full((120, 48), 240, dtype=np.uint8)
+        cv2.rectangle(col, (10, 20), (38, 100), 25, -1)
+
+        # Case 1: Weak vertical Han gloss column (p=0.58) -> triggers Han specialist (frame-shifted!) and flips 天 -> 夫
+        p_sess = _FakeSess(
+            np.array([[[2, 3], [0, 2]]], np.int64),
+            np.array([[[0.58, 0.35], [0.95, 0.05]]], np.float32),
+        )
+        h_sess = _FakeSess(
+            np.array([[[0, 2], [2, 1]]], np.int64),  # 1-frame shift, top1 = idx 2 ('夫')
+            np.array([[[0.95, 0.05], [0.92, 0.06]]], np.float32),
+        )
+        r1 = _make_line(p_sess, pri_charset).recognize_with_alignment(
+            col, vertical=True, aux_han_line=_make_line(h_sess, han_charset), aux_han_thresh=0.88, aux_han_weight=0.56
+        )
+        self.assertTrue(r1["han_aux_used"])
+        self.assertEqual(h_sess.calls, 1)
+        self.assertEqual(r1["text"], "夫")
+
+        # Case 2: Weak pure-Tangut column -> must SKIP Han specialist
+        p_tg = _FakeSess(np.array([[[1, 0], [0, 1]]], np.int64), np.array([[[0.55, 0.45], [0.95, 0.05]]], np.float32))
+        h_tg = _FakeSess(np.array([[[2, 1], [0, 2]]], np.int64), np.array([[[0.95, 0.05], [0.95, 0.05]]], np.float32))
+        r2 = _make_line(p_tg, pri_charset).recognize_with_alignment(
+            col, vertical=True, aux_han_line=_make_line(h_tg, han_charset), aux_han_thresh=0.88
+        )
+        self.assertFalse(r2["han_aux_used"])
+        self.assertEqual(h_tg.calls, 0)
+        self.assertEqual(r2["text"], "𗼇")
+
 
 if __name__ == "__main__":
     unittest.main()

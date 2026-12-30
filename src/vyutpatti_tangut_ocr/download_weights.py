@@ -52,6 +52,8 @@ def main() -> None:
             "line_hist_v4/vyutpatti_line_hist_v4.json",
             "line_manuscript_v4/vyutpatti_line_manuscript_v4_int8.onnx",
             "line_manuscript_v4/vyutpatti_line_manuscript_v4.json",
+            "line_han_v4/vyutpatti_line_han_v4_int8.onnx",
+            "line_han_v4/vyutpatti_line_han_v4.json",
         ])
     if args.only in ("all", "table"):
         patterns.extend([
