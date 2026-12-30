@@ -534,6 +534,42 @@ class VyutpattiLineV3:
             lm_beta=lm_beta,
         )
         if not raw or not raw[0][0]:
+            # Rescue empty primary vertical read with dedicated Han or Manuscript specialist
+            if vertical and aux_han_line is not None and aux_han_line.img_h == self.img_h:
+                h_idx0, h_prob0 = aux_han_line.sess.run(None, {"image": x[None, None]})
+                raw_h0 = constrained_ctc_beam(h_idx0, h_prob0, aux_han_line.charset, aux_han_line.all_ids, beam_size=beam_size, top_k=2)
+                if raw_h0 and raw_h0[0][0]:
+                    h_txt0 = raw_h0[0][0]
+                    h_tids0 = [aux_han_line.c2i.get(ch, 0) for ch in h_txt0]
+                    h_fspans0, h_mean_p0 = _ctc_viterbi_char_frames(h_idx0, h_prob0, h_tids0)
+                    hi20 = h_idx0[0] if h_idx0.ndim == 3 else h_idx0
+                    hp20 = h_prob0[0] if h_prob0.ndim == 3 else h_prob0
+                    h_ps0 = float(aux_han_line.meta.get("ctcPhaseShift", 0.48))
+                    if h_mean_p0 >= 0.42:
+                        spans0 = _refine_char_pixel_spans(gray_or_ink, h_fspans0, int(hi20.shape[0]), meta, vertical=vertical, phase_shift=h_ps0)
+                        topk0 = []
+                        for k0, (t0, t1, pk0) in enumerate(h_fspans0):
+                            agg0: Dict[str, float] = {h_txt0[k0]: max(float(pk0), 1e-4)}
+                            for t in range(max(0, t0), min(int(hi20.shape[0]) - 1, t1) + 1):
+                                for j in range(hi20.shape[1]):
+                                    cid0 = int(hi20[t, j])
+                                    if cid0 > 0 and cid0 < len(aux_han_line.charset) and aux_han_line.charset[cid0]:
+                                        p0 = float(hp20[t, j])
+                                        if p0 > agg0.get(aux_han_line.charset[cid0], 0.0):
+                                            agg0[aux_han_line.charset[cid0]] = p0
+                            items0 = sorted(agg0.items(), key=lambda kv: -kv[1])[:char_top_k]
+                            tot0 = sum(p for _, p in items0) or 1.0
+                            topk0.append([(c, round(p / tot0, 6)) for c, p in items0])
+                        return {
+                            "text": h_txt0,
+                            "score": round(min(float(h_mean_p0), 0.72), 4),
+                            "char_spans": spans0,
+                            "char_probs": [round(min(float(p), 0.72), 4) for _, _, p in h_fspans0],
+                            "char_topk": topk0,
+                            "tta_used": False,
+                            "aux_used": False,
+                            "han_aux_used": True,
+                        }
             return {
                 "text": "",
                 "score": 0.0,
@@ -783,12 +819,23 @@ class VyutpattiLineV3:
                             and (h_mean_p >= 0.62)
                         )
                         is_much_stronger = (h_mean_p >= mean_p + 0.12) and (h_mean_p >= 0.75)
-                        if is_boundary_rescue or is_much_stronger:
+                        # Rescue severe multi-char Han deletion on tall vertical boxes (e.g. 4-char box collapsed to 1 weak char)
+                        H_img, W_img = gray_or_ink.shape[:2]
+                        aspect_cap = max(2, int(round((H_img / max(W_img, 1)) * 1.35)))
+                        is_severe_del_rescue = (
+                            (len(h_txt) > len(text))
+                            and (len(h_txt) <= aspect_cap)
+                            and (mean_p < 0.55)
+                            and (h_mean_p >= mean_p + 0.06)
+                            and (h_mean_p >= 0.34)
+                        )
+                        if is_boundary_rescue or is_much_stronger or is_severe_del_rescue:
                             h_T = int(hi2.shape[0])
                             h_ps = float(aux_han_line.meta.get("ctcPhaseShift", phase_shift))
                             text = h_txt
                             char_topk = h_topk
-                            char_probs = [round(min(float(p), 0.78), 4) for _, _, p in h_fspans]
+                            cap_p = 0.70 if is_severe_del_rescue else 0.78
+                            char_probs = [round(min(float(p), cap_p), 4) for _, _, p in h_fspans]
                             char_spans = _refine_char_pixel_spans(
                                 gray_or_ink, h_fspans, h_T, meta, vertical=vertical, phase_shift=h_ps
                             )

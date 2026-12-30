@@ -10,8 +10,10 @@ side-by-side comparison.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
+import re
 import sys
 import time
 from collections import Counter, defaultdict
@@ -24,6 +26,73 @@ import numpy as np
 
 VERTICAL_SUBSETS = ("gaowang", "jingang", "jinglu", "luo_glossary", "luo_preface", "suijin741", "zzz_wb")
 STANDARD_SUBSETS = (*VERTICAL_SUBSETS, "zzz_typeset")
+
+# Built-in high-frequency classical woodblock CJK variant equivalence pairs (augmented by Unihan_Variants.txt when provided)
+_BUILTIN_VARIANTS: Dict[str, str] = {
+    "歳": "歲", "爲": "為", "眞": "真", "與": "与", "無": "无", "體": "体", "國": "国",
+    "萬": "万", "亂": "乱", "來": "来", "兩": "两", "寶": "宝", "實": "实", "寫": "写",
+    "壽": "寿", "將": "将", "爾": "尔", "當": "当", "盡": "尽", "眾": "众", "衆": "众",
+    "禮": "礼", "稱": "称", "經": "经", "義": "义", "聖": "圣", "聲": "声", "聽": "听",
+    "處": "处", "號": "号", "蟲": "虫", "覺": "觉", "觀": "观", "語": "语", "說": "说",
+    "讀": "读", "變": "变", "豐": "丰", "財": "财", "賢": "贤", "邊": "边", "鐵": "铁",
+    "長": "长", "門": "门", "開": "开", "關": "关", "難": "难", "雲": "云", "靈": "灵",
+    "頭": "头", "風": "风", "飛": "飞", "馬": "马", "魚": "鱼", "鳥": "鸟", "龍": "龙",
+    "龜": "龟", "齊": "齐", "齒": "齿", "羣": "群", "峯": "峰", "嶽": "岳", "牀": "床",
+    "祕": "秘", "裏": "裡", "綫": "線", "臺": "台", "臺灣": "台灣", "於": "于", "邨": "村",
+    "畧": "略", "効": "效", "叙": "敘", "敍": "敘", "敎": "教", "旣": "既", "朙": "明",
+    "栢": "柏", "査": "查", "棊": "棋", "椘": "楚", "歡": "欢", "歸": "归", "氣": "气",
+    "決": "决", "况": "況", "减": "減", "凉": "涼", "净": "淨", "准": "準", "凄": "淒",
+    "减": "減", "凢": "凡", "劎": "劍", "劔": "劍", "卽": "即", "却": "卻", "叅": "參",
+    "雙": "双", "雜": "杂", "雞": "鸡", "鷄": "鸡", "離": "离", "雖": "虽", "歸": "归",
+}
+
+
+def load_unihan_variant_map(unihan_path: Optional[Path] = None) -> Dict[str, str]:
+    """Build union-find canonical Han variant map from built-ins + optional Unihan_Variants.txt."""
+    parent: Dict[str, str] = {}
+
+    def find(x: str) -> str:
+        while parent.get(x, x) != x:
+            parent[x] = parent.get(parent[x], parent[x])
+            x = parent[x]
+        return x
+
+    def union(a: str, b: str) -> None:
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            if ord(ra) < ord(rb):
+                parent[rb] = ra
+            else:
+                parent[ra] = rb
+
+    for a, b in _BUILTIN_VARIANTS.items():
+        if len(a) == 1 and len(b) == 1:
+            union(a, b)
+
+    if unihan_path and unihan_path.exists():
+        u_re = re.compile(r"U\+([0-9A-Fa-f]{4,6})")
+        for line in unihan_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+            if line.startswith("#") or "\t" not in line:
+                continue
+            parts = line.split("\t")
+            if len(parts) < 3:
+                continue
+            rel = parts[1]
+            if rel not in ("kZVariant", "kTraditionalVariant", "kSimplifiedVariant", "kSemanticVariant"):
+                continue
+            m0 = u_re.match(parts[0])
+            if not m0:
+                continue
+            c0 = chr(int(m0.group(1), 16))
+            for m1 in u_re.finditer(parts[2]):
+                c1 = chr(int(m1.group(1), 16))
+                union(c0, c1)
+
+    return {k: find(k) for k in list(parent.keys())}
+
+
+def normalize_variants(s: str, vmap: Dict[str, str]) -> str:
+    return "".join(vmap.get(c, c) for c in s)
 
 
 def script_of(ch: str) -> str:
@@ -75,7 +144,7 @@ def score_pair(ref: str, hyp: str) -> Counter:
     return c
 
 
-def _eval_worker(task: Tuple) -> Dict[str, Dict[str, int]]:
+def _eval_worker(task: Tuple) -> Tuple[Dict[str, Dict[str, int]], Dict[str, Dict[str, int]]]:
     import pyarrow.parquet as pq
 
     (
@@ -90,6 +159,9 @@ def _eval_worker(task: Tuple) -> Dict[str, Dict[str, int]]:
         glyph_thresh,
         cursive_boost,
         use_historical,
+        defocus_px,
+        split_mode,
+        unihan_path_str,
     ) = task
     cv2.setNumThreads(1)
     # Import inside worker
@@ -105,8 +177,10 @@ def _eval_worker(task: Tuple) -> Dict[str, Dict[str, int]]:
         load_line=True,
         load_bilm=use_bilm,
     )
+    vmap = load_unihan_variant_map(Path(unihan_path_str) if unihan_path_str else None)
 
     stats: Dict[str, Counter] = defaultdict(Counter)
+    vstats: Dict[str, Counter] = defaultdict(Counter)
     fields = ["id", "subset", "orientation", "image", "text", "height", "width"]
     for p_str in parquet_paths:
         p = Path(p_str)
@@ -124,9 +198,21 @@ def _eval_worker(task: Tuple) -> Dict[str, Dict[str, int]]:
             continue
         sub_rows = table.take(my_idxs).to_pylist()
         for row in sub_rows:
+            if split_mode != "full":
+                rid = str(row.get("id", "")) + "|" + subset
+                is_test = (int(hashlib.sha1(rid.encode("utf-8")).hexdigest()[:8], 16) % 2) == 1
+                if (split_mode == "test" and not is_test) or (split_mode == "dev" and is_test):
+                    continue
             g = cv2.imdecode(np.frombuffer(row["image"]["bytes"], np.uint8), cv2.IMREAD_GRAYSCALE)
             if g is None:
                 continue
+            if defocus_px > 0:
+                short_side = g.shape[1] if vertical else g.shape[0]
+                if short_side > defocus_px:
+                    scale = defocus_px / float(short_side)
+                    nw = max(8, int(round(g.shape[1] * scale)))
+                    nh = max(8, int(round(g.shape[0] * scale)))
+                    g = cv2.resize(cv2.resize(g, (nw, nh), interpolation=cv2.INTER_AREA), (g.shape[1], g.shape[0]), interpolation=cv2.INTER_LINEAR)
             if cascade:
                 res = eng.read_line(
                     g,
@@ -148,8 +234,9 @@ def _eval_worker(task: Tuple) -> Dict[str, Dict[str, int]]:
                 )
             hyp = res.get("text", "")
             stats[subset].update(score_pair(row["text"], hyp))
+            vstats[subset].update(score_pair(normalize_variants(row["text"], vmap), normalize_variants(hyp, vmap)))
 
-    return {k: dict(v) for k, v in stats.items()}
+    return {k: dict(v) for k, v in stats.items()}, {k: dict(v) for k, v in vstats.items()}
 
 
 def summarize(subset_counts: Dict[str, Counter]) -> Dict:
@@ -248,6 +335,9 @@ def main() -> None:
     ap.add_argument("--cursive-boost", type=float, default=0.0)
     ap.add_argument("--gate-baseline", type=Path, default=None, help="Optional baseline JSON to enforce promotion gate")
     ap.add_argument("--max-drop", type=float, default=0.003, help="Max allowed per-subset accuracy drop for gate (default: 0.003)")
+    ap.add_argument("--defocus-px", type=int, default=0, help="Optional simulated defocus short-side width (e.g. 16)")
+    ap.add_argument("--split", choices=("full", "dev", "test"), default="full", help="Deterministic 50/50 dev/frozen-test split")
+    ap.add_argument("--unihan-variants", type=Path, default=None, help="Optional Unihan_Variants.txt for variant-normalized CER")
     ap.add_argument("--out", type=Path, default=None)
     args = ap.parse_args()
 
@@ -273,23 +363,33 @@ def main() -> None:
             args.glyph_thresh,
             args.cursive_boost,
             not args.no_historical,
+            args.defocus_px,
+            args.split,
+            str(args.unihan_variants) if args.unihan_variants else None,
         )
         for sh in range(args.jobs)
     ]
 
     merged: Dict[str, Counter] = defaultdict(Counter)
+    vmerged: Dict[str, Counter] = defaultdict(Counter)
     if args.jobs <= 1:
         for t in tasks:
-            res = _eval_worker(t)
+            res, vres = _eval_worker(t)
             for k, v in res.items():
                 merged[k].update(v)
+            for k, v in vres.items():
+                vmerged[k].update(v)
     else:
         with ProcessPoolExecutor(max_workers=args.jobs) as ex:
-            for res in ex.map(_eval_worker, tasks):
+            for res, vres in ex.map(_eval_worker, tasks):
                 for k, v in res.items():
                     merged[k].update(v)
+                for k, v in vres.items():
+                    vmerged[k].update(v)
 
     summary = summarize(merged)
+    vsummary = summarize(vmerged)
+    summary["unihan_normalized"] = vsummary["overall"]
     summary["elapsed_seconds"] = round(time.perf_counter() - t0, 2)
     summary["config"] = {
         "max_per_subset": args.max_per_subset,
@@ -298,6 +398,8 @@ def main() -> None:
         "use_bilm": not args.no_bilm,
         "use_historical": not args.no_historical,
         "glyph_thresh": args.glyph_thresh,
+        "defocus_px": args.defocus_px,
+        "split": args.split,
     }
 
     if args.gate_baseline and args.gate_baseline.exists():

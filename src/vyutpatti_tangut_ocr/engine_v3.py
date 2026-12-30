@@ -36,10 +36,117 @@ def default_ocr_home() -> Path:
 
 
 def imread_gray(path: Path) -> np.ndarray:
-    g = cv2.imdecode(np.fromfile(str(path), np.uint8), cv2.IMREAD_GRAYSCALE)
-    if g is None:
-        sys.exit(f"Cannot read image: {path}")
-    return g
+    """
+    Robust historical-document image loader:
+      - Auto-applies mobile EXIF orientation tags (`ImageOps.exif_transpose`)
+      - Composites RGBA/LA transparency onto white paper (prevents black-background ink inversion)
+      - Converts 16-bit museum TIFFs (`I;16`/`uint16`) and CMYK scans cleanly to 8-bit grayscale
+    Falls back to OpenCV `imdecode` if Pillow cannot decode the file.
+    """
+    try:
+        from PIL import Image, ImageOps
+
+        with Image.open(path) as im:
+            im = ImageOps.exif_transpose(im)
+            if im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info):
+                rgba = im.convert("RGBA")
+                bg = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+                im = Image.alpha_composite(bg, rgba).convert("L")
+                return np.array(im, dtype=np.uint8)
+            if im.mode.startswith("I;16") or im.mode == "I":
+                arr16 = np.array(im, dtype=np.float32)
+                hi = float(np.percentile(arr16, 99.5)) if arr16.size else 65535.0
+                lo = float(np.percentile(arr16, 0.5)) if arr16.size else 0.0
+                if hi > lo:
+                    arr8 = np.clip((arr16 - lo) / (hi - lo) * 255.0, 0.0, 255.0).astype(np.uint8)
+                else:
+                    arr8 = np.clip(arr16 / 257.0, 0.0, 255.0).astype(np.uint8)
+                return arr8
+            if im.mode == "CMYK":
+                im = im.convert("RGB").convert("L")
+                return np.array(im, dtype=np.uint8)
+            return np.array(im.convert("L"), dtype=np.uint8)
+    except Exception:
+        g = cv2.imdecode(np.fromfile(str(path), np.uint8), cv2.IMREAD_GRAYSCALE)
+        if g is None:
+            sys.exit(f"Cannot read image: {path}")
+        return g
+
+
+def run_doctor(ocr_home: Optional[Path] = None) -> int:
+    """Environment, ONNX Runtime compatibility, weight integrity & GPU self-check (`--doctor`)."""
+    import platform
+    import onnxruntime as ort
+    from . import __version__
+    from .ort_compat import create_cpu_session
+
+    home = Path(ocr_home) if ocr_home else default_ocr_home()
+    print(f"Vyutpatti-Tangut-OCR v{__version__} — Environment Self-Check (--doctor)")
+    print(f"  Python      : {platform.python_version()} ({platform.system()} {platform.machine()})")
+    print(f"  ONNXRuntime : {ort.__version__} | providers={ort.get_available_providers()}")
+    try:
+        import onnx as _onnx  # noqa: F401
+        has_onnx = True
+    except ImportError:
+        has_onnx = False
+    ort_parts = tuple(int(p) for p in ort.__version__.split(".")[:2] if p.isdigit())
+    if ort_parts < (1, 24) and not has_onnx:
+        print("  [WARN] onnxruntime < 1.24 without `onnx` package: install `onnx` (`pip install -e \".[compat]\"`) or re-download weights if loading older INT8 models.")
+    else:
+        print(f"  ORT Compat  : OK (onnx installed={has_onnx})")
+
+    # Optional GPU check for Tier-2 VLM / DocVLM
+    try:
+        import torch
+        if torch.cuda.is_available():
+            gpu_str = f"CUDA ({torch.cuda.get_device_name(0)})"
+        elif getattr(torch.backends, "mps", None) and torch.backends.mps.is_available():
+            gpu_str = "Apple Silicon MPS"
+        else:
+            gpu_str = "CPU only (torch installed)"
+    except ImportError:
+        gpu_str = "CPU only (pure-CPU ONNX mode; torch optional)"
+    print(f"  Accelerator : {gpu_str}")
+    print(f"  OCR Home    : {home} (exists={home.exists()})")
+
+    expected = [
+        ("line_v3/vyutpatti_line_v3_int8.onnx", True),
+        ("line_hist_v4/vyutpatti_line_hist_v4_int8.onnx", True),
+        ("line_h_v4/vyutpatti_line_h_v4_int8.onnx", False),
+        ("line_manuscript_v4/vyutpatti_line_manuscript_v4_int8.onnx", False),
+        ("line_han_v4/vyutpatti_line_han_v4_int8.onnx", False),
+        ("glyph_v3/vyutpatti_glyph_v3_int8.onnx", True),
+        ("han_glyph_v4/vyutpatti_han_glyph_v4_int8.onnx", False),
+        ("bilm_v4/vyutpatti_bilm_v4_int8.onnx", False),
+    ]
+    missing_core = 0
+    load_errors = 0
+    so = ort.SessionOptions()
+    so.intra_op_num_threads = 1
+    so.log_severity_level = 3
+    for rel, required in expected:
+        p = home / rel
+        if not p.exists():
+            tag = "MISS [REQUIRED]" if required else "MISS (optional)"
+            if required:
+                missing_core += 1
+            print(f"  [{tag:15s}] {rel}")
+            continue
+        mb = p.stat().st_size / (1024 * 1024)
+        try:
+            create_cpu_session(p, so)
+            print(f"  [OK  {mb:5.1f} MB   ] {rel}")
+        except Exception as exc:
+            load_errors += 1
+            print(f"  [FAIL           ] {rel} -> {exc}")
+
+    if missing_core or load_errors:
+        print(f"\nDoctor found {missing_core} missing core weight(s) and {load_errors} load error(s).")
+        if missing_core:
+            print("  Run: vyutpatti-ocr-download")
+        return 1
+    print("\nAll core pure-CPU ONNX models loaded cleanly. Ready!")
+    return 0
 
 
 def _is_tangut_char(ch: str) -> bool:
@@ -755,9 +862,13 @@ def main() -> None:
     ap.add_argument("--main-font", default="Charis SIL")
     ap.add_argument("--title", default="")
     ap.add_argument("--ocr-home", type=Path, default=None, help="Model directory (default: ~/.vyutpatti-ocr)")
+    ap.add_argument("--doctor", action="store_true", help="Run environment, ONNX Runtime & weight integrity self-check and exit")
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--out", type=Path, default=None)
     args = ap.parse_args()
+
+    if args.doctor:
+        sys.exit(run_doctor(args.ocr_home))
 
     fmt = args.format
     if fmt == "auto" and args.out is not None:

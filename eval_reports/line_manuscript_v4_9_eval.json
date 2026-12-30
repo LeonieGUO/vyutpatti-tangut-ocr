@@ -1,0 +1,71 @@
+{
+  "version": "vyutpatti-line-manuscript-v4.9",
+  "trainedAt": "2026-12-30T13:57:46Z",
+  "gpu": "NVIDIA A100-SXM4-40GB",
+  "baseScoreV48": 0.7859,
+  "finalScoreV49": 0.8394,
+  "bestExtra": {
+    "vim": 0.9251,
+    "suijin741": 0.7316,
+    "inv574_unseen": 0.8285
+  },
+  "promotedToProduction": true,
+  "negativeFalsePositiveRate": 0.0,
+  "tangutOCRBenchReadOnly": {
+    "vertical_tangut_macro_acc": 0.8736,
+    "vertical_han_micro_acc": 0.2788,
+    "vertical_overall_cer": 0.3224,
+    "subsets": {
+      "gaowang": {
+        "rows": 95,
+        "tg_acc": 0.8842,
+        "han_acc": null,
+        "cer": 0.1345,
+        "exact": 0.4632
+      },
+      "jingang": {
+        "rows": 329,
+        "tg_acc": 0.941,
+        "han_acc": null,
+        "cer": 0.0609,
+        "exact": 0.5836
+      },
+      "jinglu": {
+        "rows": 81,
+        "tg_acc": 0.9639,
+        "han_acc": null,
+        "cer": 0.0361,
+        "exact": 0.5556
+      },
+      "luo_glossary": {
+        "rows": 2898,
+        "tg_acc": 0.8634,
+        "han_acc": 0.2505,
+        "cer": 0.4083,
+        "exact": 0.4331
+      },
+      "luo_preface": {
+        "rows": 16,
+        "tg_acc": 0.9355,
+        "han_acc": null,
+        "cer": 0.0645,
+        "exact": 0.4375
+      },
+      "suijin741": {
+        "rows": 118,
+        "tg_acc": 0.7316,
+        "han_acc": null,
+        "cer": 0.271,
+        "exact": 0.0847
+      },
+      "zzz_wb": {
+        "rows": 4053,
+        "tg_acc": 0.7955,
+        "han_acc": 0.2991,
+        "cer": 0.4277,
+        "exact": 0.3874
+      }
+    }
+  },
+  "elapsedSeconds": 2793.5
+}
