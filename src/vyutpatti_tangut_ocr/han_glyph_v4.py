@@ -18,6 +18,8 @@ import cv2
 import numpy as np
 import onnxruntime as ort
 
+from .ort_compat import create_cpu_session
+
 from .glyph_v3 import normalize_ink_96
 
 
@@ -44,7 +46,7 @@ class VyutpattiHanGlyphV4:
         so.inter_op_num_threads = 1
         so.enable_cpu_mem_arena = False
         so.log_severity_level = 3
-        self.sess = ort.InferenceSession(str(onnx_path), so, providers=["CPUExecutionProvider"])
+        self.sess = create_cpu_session(onnx_path, so)
 
     def infer_batch_topk(
         self,

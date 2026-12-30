@@ -16,6 +16,8 @@ import cv2
 import numpy as np
 import onnxruntime as ort
 
+from .ort_compat import create_cpu_session
+
 
 def extract_clean_glyph_ink(gray: np.ndarray) -> np.ndarray:
     """
@@ -105,7 +107,7 @@ class VyutpattiGlyphV3:
         so.inter_op_num_threads = 1
         so.enable_cpu_mem_arena = False
         so.log_severity_level = 3
-        self.sess = ort.InferenceSession(str(onnx_path), so, providers=["CPUExecutionProvider"])
+        self.sess = create_cpu_session(onnx_path, so)
 
         # Optional native few-shot cursive prototype bank (directly on 512d ArcFace embedding!)
         self.proto_embs: Optional[np.ndarray] = None

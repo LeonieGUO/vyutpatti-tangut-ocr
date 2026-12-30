@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "vyutpatti-tangut-ocr"
-version = "4.8.0"
+version = "4.8.1"
 description = "Clean-room, multi-script Tangut (西夏文) OCR suite: Radical-Aware ConvNeXt+ArcFace glyph engine, Unified 7-modality SVTR-CTC line recognizer, Joint Bidirectional Masked Transformer LM + lacuna restoration, and CASS interlinear table OCR"
 readme = "README.md"
 license = { text = "MIT" }
@@ -20,6 +20,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+compat = [
+  "onnx>=1.15",
+]
 llm = [
   "torch>=2.2",
   "transformers>=4.46",
@@ -38,6 +41,7 @@ vyutpatti-ocr = "vyutpatti_tangut_ocr.engine_v3:main"
 vyutpatti-table-ocr = "vyutpatti_tangut_ocr.cass_table_ocr:main"
 vyutpatti-md2tex = "vyutpatti_tangut_ocr.tex_exporter:main"
 vyutpatti-ocr-download = "vyutpatti_tangut_ocr.download_weights:main"
+vyutpatti-ocr-repair = "vyutpatti_tangut_ocr.ort_compat:main"
 vyutpatti-feedback = "vyutpatti_tangut_ocr.feedback_flywheel:main"
 vyutpatti-tangut-ocr = "vyutpatti_tangut_ocr.engine_v3:main"
 vyutpatti-tangut-table-ocr = "vyutpatti_tangut_ocr.cass_table_ocr:main"
