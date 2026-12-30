@@ -12,6 +12,8 @@
 
 All core pure-CPU neural models (`Vyutpatti-Line-Historical-V-v4.8`, `Vyutpatti-Line-Manuscript-V-v4.8`, `Vyutpatti-Line-Han-V-v4.8`, `Vyutpatti-Line-H-v4.7`, `Vyutpatti-Glyph-v4.3`, `Vyutpatti-HanGlyph-v4.4`, `Vyutpatti-Line-v3.3`, `Vyutpatti-BiLM-v5` + `Han-Ngram-v4.6`) are trained from scratch by Vyutpatti, exported to compact **INT8 ONNX (~362.5 MB total pure-CPU suite, ~0.40 s cold load)**, and run fast on **pure CPU** with zero PyTorch requirement — paired with optional GPU **Hybrid Whole-Page `Vyutpatti-Tangut-DocVLM-7B-v3`** (`XiajieGuo/vyutpatti-tangut-docvlm-7b-v3`) and lightweight line proofreader (`XiajieGuo/vyutpatti-tangut-vlm-ocr-3b`).
 
+> **v4.8.1 hotfix (Windows / Python 3.10):** fixes `NOT_IMPLEMENTED : Could not find an implementation for ConvInteger(10)` on ONNX Runtime ≤ 1.23. `Line-v3.3` weights are re-encoded to uint8 ConvInteger (bit-identical outputs) and the loader now auto-repairs older local weights — see [Troubleshooting](#troubleshooting).
+
 ### What's New in v4.8 — Full 8,675-Row CER `9.09%` (`73.42%` Exact), Tangut Micro `94.72%`, Vertical Tangut Macro `94.39%`
 1. **New Public Clean-Room Paleographic & Text Resources (Strictly Work-Isolated from All 9 `TangutOCR-Bench` Subsets)**:
    - **3 Decile-Verified Public-Domain BabelStone Tangut Scan Fonts (`LFW1997`, `KYC2006`, `Sofronov1968`)**: **17,523** real scanned historical & hand-brushed Tangut glyph shapes (`96.8%–99.6%` decile-verified exact Unicode alignment), expanding Tangut font training diversity from 4 digital fonts to **7 fonts**.
@@ -151,6 +153,7 @@ pip install -e .
 # Optional GPU extras (for Hybrid DocVLM-7B-v3 & VLM-OCR-3B):
 # pip install -e ".[vlm]"
 # pip install -e ".[llm]"   # Optional 4B causal LLM rescorer
+# pip install -e ".[compat]" # Auto-repair INT8 weights for onnxruntime <= 1.23 (Python 3.10)
 ```
 
 ### 1. Download Clean-Room v4.8 Pure-CPU Weights (~362.5 MB from Hugging Face)
@@ -158,6 +161,19 @@ pip install -e .
 ```bash
 vyutpatti-ocr-download
 # Weights are stored in ~/.vyutpatti-ocr/ (override with VYUTPATTI_OCR_HOME)
+```
+
+### Troubleshooting
+
+**`NOT_IMPLEMENTED : Could not find an implementation for ConvInteger(10) node with name '/core/cnn/cnn.0/conv1/Conv_quant'`**
+
+Cause: the old `line_v3` INT8 weights used signed-int8 `ConvInteger` kernels, which ONNX Runtime only implements from **1.24** on — and ORT 1.24+ ships no wheels for **Python 3.10**, so every Python 3.10 environment (typical Windows/conda setup) is capped at ORT 1.23 and fails. It is not Windows-specific. Fix with any one of:
+
+```bash
+git pull && pip install -e .            # v4.8.1+: auto-repairs on load if `onnx` is installed
+vyutpatti-ocr-download                  # re-download the patched uint8 line_v3 weights (no extra deps)
+pip install onnx && python -m vyutpatti_tangut_ocr.ort_compat   # repair every model in ~/.vyutpatti-ocr in place
+# or: use Python >= 3.11 with onnxruntime >= 1.24
 ```
 
 ### 2. General Tangut Page, Line, Glyph, Hybrid DocVLM & Lacuna Restoration CLI (`vyutpatti-ocr`)

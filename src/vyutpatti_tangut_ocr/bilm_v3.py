@@ -22,6 +22,8 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 import onnxruntime as ort
 
+from .ort_compat import create_cpu_session
+
 PAD_ID = 0
 UNK_ID = 1
 BOS_ID = 2
@@ -108,7 +110,7 @@ class VyutpattiBiLMV3:
         so.inter_op_num_threads = 1
         so.enable_cpu_mem_arena = False
         so.log_severity_level = 3
-        self.sess = ort.InferenceSession(str(onnx_path), so, providers=["CPUExecutionProvider"])
+        self.sess = create_cpu_session(onnx_path, so)
 
         ngram_path = model_dir / self.meta.get("ngram_file", "vyutpatti_ngram_v3.npz")
         if not ngram_path.exists() and (model_dir / "vyutpatti_ngram_v4.npz").exists():
