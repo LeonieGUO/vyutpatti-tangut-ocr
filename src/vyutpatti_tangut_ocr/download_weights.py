@@ -68,7 +68,7 @@ def main() -> None:
         local_dir=str(args.ocr_home),
         allow_patterns=patterns,
     )
-    print(f"Downloaded Vyutpatti-Tangut-OCR v4.0 weights -> {out}")
+    print(f"Downloaded Vyutpatti-Tangut-OCR v5.1 weights -> {out}")
 
 
 if __name__ == "__main__":

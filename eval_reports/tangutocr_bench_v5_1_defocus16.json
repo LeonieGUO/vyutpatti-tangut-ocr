@@ -1,0 +1,113 @@
+{
+  "overall": {
+    "rows": 576,
+    "chars": 5193,
+    "vertical_tangut_macro_acc": 0.837,
+    "tangut_micro_acc": 0.8263,
+    "han_micro_acc": 0.7787,
+    "overall_cer": 0.1789,
+    "overall_exact": 0.4115
+  },
+  "subsets": {
+    "gaowang": {
+      "rows": 80,
+      "chars": 631,
+      "tg_n": 631,
+      "tg_acc": 0.7734,
+      "han_n": 0,
+      "han_acc": null,
+      "cer": 0.2345,
+      "exact": 0.3875
+    },
+    "jingang": {
+      "rows": 80,
+      "chars": 879,
+      "tg_n": 879,
+      "tg_acc": 0.9101,
+      "han_n": 0,
+      "han_acc": null,
+      "cer": 0.091,
+      "exact": 0.5
+    },
+    "jinglu": {
+      "rows": 80,
+      "chars": 1340,
+      "tg_n": 1340,
+      "tg_acc": 0.894,
+      "han_n": 0,
+      "han_acc": null,
+      "cer": 0.106,
+      "exact": 0.275
+    },
+    "luo_glossary": {
+      "rows": 80,
+      "chars": 191,
+      "tg_n": 105,
+      "tg_acc": 0.8952,
+      "han_n": 86,
+      "han_acc": 0.7791,
+      "cer": 0.1571,
+      "exact": 0.7125
+    },
+    "luo_preface": {
+      "rows": 16,
+      "chars": 248,
+      "tg_n": 248,
+      "tg_acc": 0.8105,
+      "han_n": 0,
+      "han_acc": null,
+      "cer": 0.1976,
+      "exact": 0.125
+    },
+    "suijin741": {
+      "rows": 80,
+      "chars": 779,
+      "tg_n": 779,
+      "tg_acc": 0.6598,
+      "han_n": 0,
+      "han_acc": null,
+      "cer": 0.3402,
+      "exact": 0.0875
+    },
+    "zzz_wb": {
+      "rows": 80,
+      "chars": 197,
+      "tg_n": 119,
+      "tg_acc": 0.916,
+      "han_n": 78,
+      "han_acc": 0.7821,
+      "cer": 0.1421,
+      "exact": 0.7375
+    },
+    "zzz_typeset": {
+      "rows": 80,
+      "chars": 928,
+      "tg_n": 101,
+      "tg_acc": 0.6733,
+      "han_n": 333,
+      "han_acc": 0.7778,
+      "cer": 0.2015,
+      "exact": 0.2375
+    }
+  },
+  "unihan_normalized": {
+    "rows": 576,
+    "chars": 5193,
+    "vertical_tangut_macro_acc": 0.837,
+    "tangut_micro_acc": 0.8263,
+    "han_micro_acc": 0.7787,
+    "overall_cer": 0.1789,
+    "overall_exact": 0.4115
+  },
+  "elapsed_seconds": 149.91,
+  "config": {
+    "max_per_subset": 80,
+    "cascade": true,
+    "use_glyph": true,
+    "use_bilm": true,
+    "use_historical": true,
+    "glyph_thresh": 0.94,
+    "defocus_px": 16,
+    "split": "full"
+  }
+}

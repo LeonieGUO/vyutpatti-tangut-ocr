@@ -879,4 +879,6 @@ class VyutpattiLineV3:
             "han_aux_used": han_aux_used,
             "stroke_restored": stroke_restored,
             "ink_sharpness": round(float(ink_sharp_val), 4),
+            "restored_ink": x if stroke_restored else None,
+            "prep_meta": meta if stroke_restored else None,
         }
