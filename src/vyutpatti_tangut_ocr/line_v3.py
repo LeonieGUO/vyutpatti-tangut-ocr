@@ -481,6 +481,7 @@ class VyutpattiLineV3:
         aux_han_line: Optional["VyutpattiLineV3"] = None,
         aux_han_thresh: float = 1.01,
         aux_han_weight: float = 0.60,
+        stroke_restorer=None,
     ) -> Dict:
         """
         Recognize a line/column and also return mean per-character CTC confidence,
@@ -511,7 +512,12 @@ class VyutpattiLineV3:
                 "char_topk": [],
                 "tta_used": False,
                 "aux_used": False,
+                "stroke_restored": False,
             }
+        stroke_restored = False
+        ink_sharp_val = 1.0
+        if stroke_restorer is not None and self.img_h == getattr(stroke_restorer, "img_h", 96):
+            x, stroke_restored, ink_sharp_val = stroke_restorer.maybe_restore(x)
         idx, prob = self.sess.run(None, {"image": x[None, None]})
         allowed = {
             "auto": self.all_ids,
@@ -757,10 +763,17 @@ class VyutpattiLineV3:
                     >= 0.25
                 )
             min_p = min(char_probs) if char_probs else 1.0
-            is_han_col = (n_han == len(text)) and (not has_tg_mass) and (
+            is_pure_han_col = (n_han == len(text)) and (not has_tg_mass) and (
                 mean_p < aux_han_thresh or min_p < 0.90
             )
-            if is_han_col:
+            # Also check majority-Han short columns where 1 Han glyph was misread as noisy Tangut (e.g. '𗹳緊' -> '風緊')
+            is_maj_han_rescue = (
+                (not is_pure_han_col)
+                and (2 <= len(text) <= 6)
+                and (n_han >= (len(text) + 1) // 2)
+                and (mean_p < 0.78)
+            )
+            if is_pure_han_col or is_maj_han_rescue:
                 h_idx, h_prob = aux_han_line.sess.run(None, {"image": x[None, None]})
                 raw_h = constrained_ctc_beam(
                     h_idx,
@@ -777,7 +790,20 @@ class VyutpattiLineV3:
                     hi2 = h_idx[0] if h_idx.ndim == 3 else h_idx
                     hp2 = h_prob[0] if h_prob.ndim == 3 else h_prob
                     h_topk = _extract_char_topk(hi2, hp2, h_fspans, h_txt, aux_han_line.charset, aux_han_line.all_ids)
-                    if len(h_txt) == len(text):
+                    if is_maj_han_rescue:
+                        # Strict guard: only rescue noisy Tangut-as-Han when Line-Han-V is overwhelmingly confident!
+                        if len(h_txt) == len(text) and h_mean_p >= 0.80 and h_mean_p >= mean_p + 0.14:
+                            h_T = int(hi2.shape[0])
+                            h_ps = float(aux_han_line.meta.get("ctcPhaseShift", phase_shift))
+                            text = h_txt
+                            char_topk = h_topk
+                            char_probs = [round(min(float(p), 0.78), 4) for _, _, p in h_fspans]
+                            char_spans = _refine_char_pixel_spans(
+                                gray_or_ink, h_fspans, h_T, meta, vertical=vertical, phase_shift=h_ps
+                            )
+                            mean_p = float(np.mean(char_probs)) if char_probs else h_mean_p
+                            han_aux_used = True
+                    elif len(h_txt) == len(text):
                         w_h = min(max(float(aux_han_weight), 0.15), 0.72)
                         w_p = 1.0 - w_h
                         new_chars_h: List[str] = []
@@ -818,7 +844,7 @@ class VyutpattiLineV3:
                             and (shared >= max(1, len(text) - 1))
                             and (h_mean_p >= 0.62)
                         )
-                        is_much_stronger = (h_mean_p >= mean_p + 0.12) and (h_mean_p >= 0.75)
+                        is_much_stronger = (len(h_txt) >= len(text)) and (h_mean_p >= mean_p + 0.12) and (h_mean_p >= 0.75)
                         # Rescue severe multi-char Han deletion on tall vertical boxes (e.g. 4-char box collapsed to 1 weak char)
                         H_img, W_img = gray_or_ink.shape[:2]
                         aspect_cap = max(2, int(round((H_img / max(W_img, 1)) * 1.35)))
@@ -851,4 +877,6 @@ class VyutpattiLineV3:
             "tta_used": tta_used,
             "aux_used": aux_used,
             "han_aux_used": han_aux_used,
+            "stroke_restored": stroke_restored,
+            "ink_sharpness": round(float(ink_sharp_val), 4),
         }
