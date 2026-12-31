@@ -29,6 +29,7 @@ from .glyph_v3 import VyutpattiGlyphV3, normalize_ink_96
 from .han_glyph_v4 import VyutpattiHanGlyphV4
 from .layout_v3 import segment_page_lines
 from .line_v3 import VyutpattiLineV3
+from .stroke_restore_v5 import VyutpattiStrokeRestoreV5
 
 
 def default_ocr_home() -> Path:
@@ -118,6 +119,7 @@ def run_doctor(ocr_home: Optional[Path] = None) -> int:
         ("glyph_v3/vyutpatti_glyph_v3_int8.onnx", True),
         ("han_glyph_v4/vyutpatti_han_glyph_v4_int8.onnx", False),
         ("bilm_v4/vyutpatti_bilm_v4_int8.onnx", False),
+        ("stroke_restore_v5/vyutpatti_stroke_restore_v5.onnx", False),
     ]
     missing_core = 0
     load_errors = 0
@@ -410,6 +412,7 @@ class VyutpattiOCREngine:
         self.line_hist: Optional[VyutpattiLineV3] = None
         self.line_manuscript: Optional[VyutpattiLineV3] = None
         self.line_han: Optional[VyutpattiLineV3] = None
+        self.stroke_restore: Optional[VyutpattiStrokeRestoreV5] = None
         self.bilm: Optional[VyutpattiBiLMV3] = None
         self.han_ngram: Optional[VyutpattiNgramLM] = None
         self.vlm = None
@@ -444,6 +447,8 @@ class VyutpattiOCREngine:
                 threads=threads,
                 meta_filename="vyutpatti_line_han_v4.json",
             )
+        if load_line and (self.home / "stroke_restore_v5" / "vyutpatti_stroke_restore_v5.json").exists():
+            self.stroke_restore = VyutpattiStrokeRestoreV5(self.home / "stroke_restore_v5", threads=threads)
         if load_bilm:
             if (self.home / "bilm_v4" / "vyutpatti_bilm_v4.json").exists():
                 self.bilm = VyutpattiBiLMV3(self.home / "bilm_v4", threads=threads)
@@ -531,6 +536,7 @@ class VyutpattiOCREngine:
             "tta_used": False,
             "manuscript_specialist_used": False,
             "han_specialist_used": False,
+            "stroke_restored": False,
             "ngram_fused": False,
             "engine": engine_tag,
         }
@@ -560,10 +566,12 @@ class VyutpattiOCREngine:
                     aux_han_line=aux_han,
                     aux_han_thresh=1.01,
                     aux_han_weight=0.60,
+                    stroke_restorer=self.stroke_restore if (vertical and active_line is self.line_hist) else None,
                 )
                 cascade_meta["tta_used"] = bool(aligned.get("tta_used", False))
                 cascade_meta["manuscript_specialist_used"] = bool(aligned.get("aux_used", False))
                 cascade_meta["han_specialist_used"] = bool(aligned.get("han_aux_used", False))
+                cascade_meta["stroke_restored"] = bool(aligned.get("stroke_restored", False))
                 cascade_meta["ngram_fused"] = use_shallow_lm
                 draft = aligned["text"]
                 chars = list(draft)

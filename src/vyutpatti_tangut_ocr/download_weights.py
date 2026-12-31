@@ -54,6 +54,8 @@ def main() -> None:
             "line_manuscript_v4/vyutpatti_line_manuscript_v4.json",
             "line_han_v4/vyutpatti_line_han_v4_int8.onnx",
             "line_han_v4/vyutpatti_line_han_v4.json",
+            "stroke_restore_v5/vyutpatti_stroke_restore_v5.onnx",
+            "stroke_restore_v5/vyutpatti_stroke_restore_v5.json",
         ])
     if args.only in ("all", "table"):
         patterns.extend([
