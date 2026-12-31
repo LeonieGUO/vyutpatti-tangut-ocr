@@ -578,6 +578,24 @@ class VyutpattiOCREngine:
                 spans = aligned["char_spans"]
                 probs = aligned["char_probs"]
                 char_topk = aligned.get("char_topk") or [[(c, p)] for c, p in zip(chars, probs)]
+                restored_ink = aligned.get("restored_ink")
+                prep_meta = aligned.get("prep_meta")
+
+                def _crop_glyph_patch(s0_i: int, s1_i: int, H_i: int, W_i: int) -> np.ndarray:
+                    if restored_ink is not None and prep_meta is not None:
+                        cw_pad = max(float(prep_meta.get("cw_pad", 1.0)), 1.0)
+                        nw = float(prep_meta.get("nw", restored_ink.shape[1]))
+                        xs_min = float(prep_meta.get("xs_min", 0.0))
+                        pad_x = float(prep_meta.get("pad_x", 0.0))
+                        scale_x = nw / cw_pad
+                        x0_r = max(0, int(round((s0_i - xs_min + pad_x) * scale_x)))
+                        x1_r = min(restored_ink.shape[1], int(round((s1_i - xs_min + pad_x) * scale_x)))
+                        if x1_r - x0_r >= 6:
+                            patch_ink = restored_ink[:, x0_r:x1_r]
+                            if vertical:
+                                patch_ink = np.rot90(patch_ink, k=-1)
+                            return np.clip((1.0 - patch_ink) * 255.0, 0.0, 255.0).astype(np.uint8)
+                    return gray[max(0, s0_i) : min(H_i, s1_i), :] if vertical else gray[:, max(0, s0_i) : min(W_i, s1_i)]
 
                 # Stage 2: Batched upright single-glyph re-verification on low-confidence Tangut
                 # and cross-script-ambiguous chars (3-view morphological ensemble for severe cases)
@@ -602,7 +620,7 @@ class VyutpattiOCREngine:
                         s0, s1 = spans[i]
                         if s1 - s0 < 6:
                             continue
-                        crop = gray[max(0, s0) : min(H, s1), :] if vertical else gray[:, max(0, s0) : min(W, s1)]
+                        crop = _crop_glyph_patch(s0, s1, H, W)
                         if crop.size == 0:
                             continue
                         sq = normalize_ink_96(crop)
@@ -672,7 +690,7 @@ class VyutpattiOCREngine:
                         s0, s1 = spans[i]
                         if s1 - s0 < 6:
                             continue
-                        crop = gray[max(0, s0) : min(H, s1), :] if vertical else gray[:, max(0, s0) : min(W, s1)]
+                        crop = _crop_glyph_patch(s0, s1, H, W)
                         if crop.size == 0:
                             continue
                         sq = normalize_ink_96(crop)

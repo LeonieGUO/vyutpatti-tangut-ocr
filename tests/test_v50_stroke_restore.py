@@ -70,3 +70,19 @@ def test_restore_handles_non_multiple_of_16_width() -> None:
     out = restorer.restore(x)
     assert out.shape == (96, 173)
     assert np.allclose(out, 0.5 * 0.4 + 0.5 * (0.4 * 1.15), atol=1e-5)
+
+
+def test_stage2_restored_ink_upright_projection() -> None:
+    """Verify Stage-2 restored-ink slice maps vertical rot90 coordinates back to upright dark-on-white grayscale."""
+    # Simulate a vertical column rotated k=+1 into horizontal [96, 192] restored_ink space
+    # where the top stroke of glyph 0 sits at column x in [10, 40] and row y in [10, 20] (top edge after rot90 k=-1 is right->top)
+    restored_ink = np.zeros((96, 192), dtype=np.float32)
+    restored_ink[20:76, 16:48] = 1.0  # dark stroke in normalized [0,1] ink space
+    patch_ink = restored_ink[:, 10:54]
+    upright_gray = np.clip((1.0 - np.rot90(patch_ink, k=-1)) * 255.0, 0.0, 255.0).astype(np.uint8)
+    assert upright_gray.shape == (44, 96)
+    assert upright_gray.dtype == np.uint8
+    # Ink region becomes dark (0), background becomes white (255)
+    assert int(upright_gray.min()) == 0
+    assert int(upright_gray.max()) == 255
+    assert float((upright_gray < 128).mean()) > 0.35

@@ -1,7 +1,7 @@
-"""Vyutpatti-Tangut-OCR v5.0: Clean-Room Multi-Script Historical & Philological Tangut OCR Suite — Multi-Dynasty Song/Yuan/Ming/Qing Woodblock Han + 12th-c. Woodblock & Semi-Cursive Tangut Cascade (Line-Historical-V-v4.8 + Line-Manuscript-V-v4.9 + Line-Han-V-v5.0 + Line-H-v4.7 + Glyph-v5.0 + HanGlyph-v5.0 + BiLM-v5 + Han 5-gram LM) & Adaptive StrokeRestore-v5 API."""
+"""Vyutpatti-Tangut-OCR v5.1: Clean-Room Multi-Script Historical & Philological Tangut OCR Suite — Grayscale-Domain StrokeRestore-v5.1 + Stage-2 Restored-Ink Propagation + Multi-Dynasty Woodblock Han (Line-Han-V-v5.0 & HanGlyph-v5.0) + 12th-c. Woodblock & Semi-Cursive Tangut Cascade (Line-Historical-V-v4.8 + Line-Manuscript-V-v4.9 + Line-H-v4.7 + Glyph-v5.0 + BiLM-v5 + Han 5-gram LM)."""
 from __future__ import annotations
 
-__version__ = "5.0.0"
+__version__ = "5.1.0"
 
 __all__ = [
     "__version__",
