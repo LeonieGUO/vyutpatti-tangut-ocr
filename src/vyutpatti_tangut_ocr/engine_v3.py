@@ -506,8 +506,8 @@ class VyutpattiOCREngine:
         cursive_boost: float = 0.0,
         use_bilm: bool = True,
         use_historical: bool = True,
-        lm_alpha: float = 0.0,
-        lm_gamma: float = 1.0,
+        lm_alpha: float = 0.22,
+        lm_gamma: float = 0.75,
         tta_thresh: float = 0.0,
         three_view_thresh: float = 0.72,
     ) -> Dict:
@@ -560,13 +560,13 @@ class VyutpattiOCREngine:
                     lm_gamma=lm_gamma,
                     tta_thresh=use_tta,
                     aux_line=aux_ms,
-                    aux_thresh=0.96,
+                    aux_thresh=0.90,
                     aux_weight=0.58,
                     aux_tangut_only=True,
                     aux_han_line=aux_han,
-                    aux_han_thresh=1.01,
+                    aux_han_thresh=0.94,
                     aux_han_weight=0.60,
-                    stroke_restorer=self.stroke_restore if (vertical and active_line is self.line_hist) else None,
+                    stroke_restorer=self.stroke_restore if active_line in (self.line_hist, self.line_h) else None,
                 )
                 cascade_meta["tta_used"] = bool(aligned.get("tta_used", False))
                 cascade_meta["manuscript_specialist_used"] = bool(aligned.get("aux_used", False))
@@ -594,7 +594,9 @@ class VyutpattiOCREngine:
                             patch_ink = restored_ink[:, x0_r:x1_r]
                             if vertical:
                                 patch_ink = np.rot90(patch_ink, k=-1)
-                            return np.clip((1.0 - patch_ink) * 255.0, 0.0, 255.0).astype(np.uint8)
+                            # Keep normalized float32 ink directly so normalize_ink_96 does not
+                            # re-run Otsu/thresholding and clip faint restored strokes.
+                            return np.clip(patch_ink, 0.0, 1.0).astype(np.float32)
                     return gray[max(0, s0_i) : min(H_i, s1_i), :] if vertical else gray[:, max(0, s0_i) : min(W_i, s1_i)]
 
                 # Stage 2: Batched upright single-glyph re-verification on low-confidence Tangut

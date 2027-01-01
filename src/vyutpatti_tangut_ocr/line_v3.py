@@ -162,6 +162,7 @@ def prepare_line_64_with_meta(
         "cw_pad": float(cw_pad),
         "nw": float(nw),
         "axis_len": float(axis_len),
+        "native_band": float(ch),
     }
     return np.clip(out, 0.0, 1.0).astype(np.float32), meta
 
@@ -516,8 +517,20 @@ class VyutpattiLineV3:
             }
         stroke_restored = False
         ink_sharp_val = 1.0
-        if stroke_restorer is not None and self.img_h == getattr(stroke_restorer, "img_h", 96):
-            x, stroke_restored, ink_sharp_val = stroke_restorer.maybe_restore(x)
+        native_band = int(round(float(meta.get("native_band", 0.0)))) or None
+        if stroke_restorer is not None:
+            sr_h = getattr(stroke_restorer, "img_h", 96)
+            if self.img_h == sr_h:
+                x, stroke_restored, ink_sharp_val = stroke_restorer.maybe_restore(x, native_band=native_band)
+            elif native_band is not None and native_band <= 26:
+                # Scale-gated horizontal low-res restoration: zero overhead on crisp horizontal lines
+                orig_h, orig_w = x.shape
+                w96 = max(16, int(round(orig_w * (sr_h / float(orig_h)))))
+                w96 = ((w96 + 15) // 16) * 16
+                x96 = cv2.resize(x, (w96, sr_h), interpolation=cv2.INTER_CUBIC)
+                x96_r, stroke_restored, ink_sharp_val = stroke_restorer.maybe_restore(x96, native_band=native_band)
+                if stroke_restored:
+                    x = np.clip(cv2.resize(x96_r, (orig_w, orig_h), interpolation=cv2.INTER_AREA), 0.0, 1.0).astype(np.float32)
         idx, prob = self.sess.run(None, {"image": x[None, None]})
         allowed = {
             "auto": self.all_ids,
@@ -527,6 +540,8 @@ class VyutpattiLineV3:
             "iast": self.iast_ids,
             "leipzig": self.tag_ids,
         }.get(script, self.all_ids)
+        # Fast visual beam first; activate 5-gram CTC prefix beam search only on weak lines
+        # so crisp lines pay zero LM overhead while blurry/cursive lines recover CTC deletions.
         raw = constrained_ctc_beam(
             idx,
             prob,
@@ -534,10 +549,6 @@ class VyutpattiLineV3:
             allowed,
             beam_size=beam_size,
             top_k=2,
-            ngram_lm=ngram_lm,
-            lm_alpha=lm_alpha,
-            lm_gamma=lm_gamma,
-            lm_beta=lm_beta,
         )
         if not raw or not raw[0][0]:
             # Rescue empty primary vertical read with dedicated Han or Manuscript specialist
@@ -589,6 +600,24 @@ class VyutpattiLineV3:
         text = raw[0][0]
         token_ids = [self.c2i.get(ch, 0) for ch in text]
         frame_spans, mean_p = _ctc_viterbi_char_frames(idx, prob, token_ids)
+
+        if ngram_lm is not None and lm_alpha > 0.0 and mean_p < 0.92 and len(text) >= 2:
+            raw_lm = constrained_ctc_beam(
+                idx,
+                prob,
+                self.charset,
+                allowed,
+                beam_size=max(beam_size, 14),
+                top_k=2,
+                ngram_lm=ngram_lm,
+                lm_alpha=lm_alpha,
+                lm_gamma=lm_gamma,
+                lm_beta=lm_beta,
+            )
+            if raw_lm and raw_lm[0][0]:
+                text = raw_lm[0][0]
+                token_ids = [self.c2i.get(ch, 0) for ch in text]
+                frame_spans, mean_p = _ctc_viterbi_char_frames(idx, prob, token_ids)
 
         # Batched 3-view morphological TTA on weak lines (pixel-registered frames -> exact 1:1 fusion!)
         tta_used = False
@@ -677,7 +706,7 @@ class VyutpattiLineV3:
             aux_line is not None
             and vertical
             and aux_thresh > 0.0
-            and (mean_p < aux_thresh or min_p_tg < 0.90)
+            and (mean_p < aux_thresh or min_p_tg < 0.86)
             and len(text) >= 1
             and aux_line.img_h == self.img_h
         ):
@@ -773,7 +802,7 @@ class VyutpattiLineV3:
                 )
             min_p = min(char_probs) if char_probs else 1.0
             is_pure_han_col = (n_han == len(text)) and (not has_tg_mass) and (
-                mean_p < aux_han_thresh or min_p < 0.90
+                mean_p < aux_han_thresh or min_p < 0.88
             )
             # Also check majority-Han short columns where 1 Han glyph was misread as noisy Tangut (e.g. '𗹳緊' -> '風緊')
             is_maj_han_rescue = (

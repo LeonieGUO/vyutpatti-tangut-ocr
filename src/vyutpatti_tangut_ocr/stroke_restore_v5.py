@@ -39,6 +39,19 @@ def ink_sharpness(x: np.ndarray) -> float:
     return float(np.sqrt(float((lap * lap).sum()) / energy))
 
 
+def ink_anisotropy(x: np.ndarray, span: int = 2) -> float:
+    """Directional gradient anisotropy in [0, 1]; high values indicate directional blur or smear."""
+    if x.ndim != 2 or min(x.shape) <= 2 * span + 6:
+        return 0.0
+    y = x[3:-3, 3:-3].astype(np.float32)
+    a = y[span:-span, 2 * span :] - y[span:-span, : -2 * span]
+    b = y[2 * span :, span:-span] - y[: -2 * span, span:-span]
+    xx = float((a * a).sum())
+    yy = float((b * b).sum())
+    xy = float((a * b).sum())
+    return float(np.hypot(xx - yy, 2.0 * xy) / max(1e-5, xx + yy))
+
+
 class VyutpattiStrokeRestoreV5:
     """Pure-CPU ONNX adaptive stroke restorer gated by `ink_sharpness(x)`."""
 
@@ -85,11 +98,21 @@ class VyutpattiStrokeRestoreV5:
         x: np.ndarray,
         *,
         blur_cutoff: Optional[float] = None,
+        native_band: Optional[int] = None,
         force: bool = False,
     ) -> Tuple[np.ndarray, bool, float]:
-        """Restore `x` only when `ink_sharpness(x) < blur_cutoff` (or `force=True`)."""
+        """
+        Restore `x` when `ink_sharpness(x)` falls below the effective cutoff (or `force=True`).
+        When `native_band` indicates a genuine low-resolution source (`<= 24 px` or `<= 34 px`),
+        relax the sharpness threshold so bicubic upscaling ringing does not mask low-DPI blur.
+        """
         rate = ink_sharpness(x)
         cutoff = self.blur_cutoff if blur_cutoff is None else float(blur_cutoff)
+        if blur_cutoff is None and native_band is not None and native_band > 0:
+            if native_band <= 24:
+                cutoff = max(cutoff, 0.72)
+            elif native_band <= 34:
+                cutoff = max(cutoff, 0.62)
         if (not force) and rate >= cutoff:
             return x, False, rate
         return self.restore(x), True, rate

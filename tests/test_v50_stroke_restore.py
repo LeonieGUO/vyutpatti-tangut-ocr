@@ -4,7 +4,7 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
-from vyutpatti_tangut_ocr.stroke_restore_v5 import VyutpattiStrokeRestoreV5, ink_sharpness
+from vyutpatti_tangut_ocr.stroke_restore_v5 import VyutpattiStrokeRestoreV5, ink_anisotropy, ink_sharpness
 
 
 class _DummySession:
@@ -73,16 +73,28 @@ def test_restore_handles_non_multiple_of_16_width() -> None:
 
 
 def test_stage2_restored_ink_upright_projection() -> None:
-    """Verify Stage-2 restored-ink slice maps vertical rot90 coordinates back to upright dark-on-white grayscale."""
-    # Simulate a vertical column rotated k=+1 into horizontal [96, 192] restored_ink space
-    # where the top stroke of glyph 0 sits at column x in [10, 40] and row y in [10, 20] (top edge after rot90 k=-1 is right->top)
+    """Verify Stage-2 restored-ink slice maps vertical rot90 coordinates back to upright float32 ink without re-Otsu clipping."""
+    from vyutpatti_tangut_ocr.glyph_v3 import normalize_ink_96
+
     restored_ink = np.zeros((96, 192), dtype=np.float32)
-    restored_ink[20:76, 16:48] = 1.0  # dark stroke in normalized [0,1] ink space
-    patch_ink = restored_ink[:, 10:54]
-    upright_gray = np.clip((1.0 - np.rot90(patch_ink, k=-1)) * 255.0, 0.0, 255.0).astype(np.uint8)
-    assert upright_gray.shape == (44, 96)
-    assert upright_gray.dtype == np.uint8
-    # Ink region becomes dark (0), background becomes white (255)
-    assert int(upright_gray.min()) == 0
-    assert int(upright_gray.max()) == 255
-    assert float((upright_gray < 128).mean()) > 0.35
+    restored_ink[20:76, 16:48] = 0.35  # faint restored stroke that Otsu/uint8 re-extraction would risk clipping
+    patch_ink = np.clip(np.rot90(restored_ink[:, 10:54], k=-1), 0.0, 1.0).astype(np.float32)
+    assert patch_ink.shape == (44, 96)
+    assert patch_ink.dtype == np.float32
+    sq = normalize_ink_96(patch_ink)
+    assert sq is not None and sq.shape == (96, 96)
+    assert float(sq.max()) >= 0.30
+
+
+def test_native_band_relaxes_blur_cutoff_for_low_res_scans() -> None:
+    restorer = _make_dummy_restorer(cutoff=0.51)
+    # Build a bicubic-upscaled 16px strip whose sharpness exceeds 0.51 due to ringing,
+    # yet clearly comes from a low-resolution native_band=16 source.
+    crisp = np.zeros((96, 160), dtype=np.float32)
+    for x0 in range(16, 144, 24):
+        cv2.rectangle(crisp, (x0, 18), (x0 + 16, 78), 1.0, thickness=2)
+    low = cv2.resize(cv2.resize(crisp, (26, 16), interpolation=cv2.INTER_AREA), (160, 96), interpolation=cv2.INTER_CUBIC)
+    low = np.clip(low, 0.0, 1.0).astype(np.float32)
+    _, used_low, _ = restorer.maybe_restore(low, native_band=16)
+    assert used_low is True
+    assert 0.0 <= ink_anisotropy(crisp) <= 1.0
