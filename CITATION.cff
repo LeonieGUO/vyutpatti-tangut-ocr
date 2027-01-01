@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+message: "If you use Vyutpatti-Tangut-OCR in your research, please cite it as below."
+title: "Vyutpatti-Tangut-OCR: Independent Pure-CPU Multi-Script Historical & Philological Tangut OCR Suite"
+version: "5.1.0"
+date-released: "2026-12-31"
+license: "MIT"
+repository-code: "https://github.com/LeonieGUO/vyutpatti-tangut-ocr"
+url: "https://huggingface.co/XiajieGuo/vyutpatti-tangut-ocr"
+authors:
+  - family-names: "Guo"
+    given-names: "Xiajie"
+    affiliation: "Universität Hamburg"
+    email: "xiajie.guo@studium.uni-hamburg.de"
+keywords:
+  - tangut
+  - xixia
+  - ocr
+  - onnx
+  - historical-documents
+  - woodblock-print
+  - manuscripts
+  - interlinear-gloss
+  - table-ocr
+  - xelatex
+  - digital-humanities
+  - philology

@@ -1,0 +1,140 @@
+{
+  "version": "vyutpatti-line-v3.3-border-manuscript",
+  "architecture": "VyutpattiUnifiedSVTR-CTC",
+  "license": "MIT",
+  "gpu": "NVIDIA L4",
+  "trainedAt": "2026-12-27T11:55:22Z",
+  "onnxInt8SizeMB": 19.49,
+  "promotedToProduction": true,
+  "baseline_v3_2": {
+    "real_pdf": {
+      "samples": 7546,
+      "overall_cer": 0.0143,
+      "overall_exact": 0.958,
+      "by_modality": {
+        "han": {
+          "samples": 683,
+          "cer": 0.0846,
+          "exact": 0.8243
+        },
+        "iast": {
+          "samples": 472,
+          "cer": 0.0003,
+          "exact": 0.9979
+        },
+        "ipa": {
+          "samples": 2275,
+          "cer": 0.0105,
+          "exact": 0.9609
+        },
+        "leipzig": {
+          "samples": 643,
+          "cer": 0.0457,
+          "exact": 0.9005
+        },
+        "rhyme": {
+          "samples": 1234,
+          "cer": 0.0004,
+          "exact": 0.9984
+        },
+        "tangut": {
+          "samples": 2147,
+          "cer": 0.0112,
+          "exact": 0.9809
+        },
+        "tangut_v": {
+          "samples": 92,
+          "cer": 0.0,
+          "exact": 1.0
+        }
+      }
+    },
+    "border_injected": {
+      "samples": 500,
+      "cer": 0.0787,
+      "exact": 0.726
+    },
+    "negative_rejection": {
+      "samples": 240,
+      "false_positive_rate": 0.6792,
+      "true_negative_rate": 0.3208,
+      "mean_phantom_chars": 1.371
+    },
+    "blind_tang5116_lines": {
+      "samples": 59,
+      "cer": 0.913,
+      "exact": 0.0
+    },
+    "blind_tang5116_stitched_cols": {
+      "samples": 100,
+      "cer": 1.1337,
+      "exact": 0.0
+    }
+  },
+  "final_v3_3": {
+    "real_pdf": {
+      "samples": 7546,
+      "overall_cer": 0.0212,
+      "overall_exact": 0.9404,
+      "by_modality": {
+        "han": {
+          "samples": 683,
+          "cer": 0.1241,
+          "exact": 0.7613
+        },
+        "iast": {
+          "samples": 472,
+          "cer": 0.0006,
+          "exact": 0.9958
+        },
+        "ipa": {
+          "samples": 2275,
+          "cer": 0.0108,
+          "exact": 0.9613
+        },
+        "leipzig": {
+          "samples": 643,
+          "cer": 0.0829,
+          "exact": 0.832
+        },
+        "rhyme": {
+          "samples": 1234,
+          "cer": 0.0,
+          "exact": 1.0
+        },
+        "tangut": {
+          "samples": 2147,
+          "cer": 0.0226,
+          "exact": 0.9599
+        },
+        "tangut_v": {
+          "samples": 92,
+          "cer": 0.0041,
+          "exact": 0.9674
+        }
+      }
+    },
+    "border_injected": {
+      "samples": 500,
+      "cer": 0.0216,
+      "exact": 0.916
+    },
+    "negative_rejection": {
+      "samples": 240,
+      "false_positive_rate": 0.0042,
+      "true_negative_rate": 0.9958,
+      "mean_phantom_chars": 0.004
+    },
+    "blind_tang5116_lines": {
+      "samples": 59,
+      "cer": 0.893,
+      "exact": 0.0
+    },
+    "blind_tang5116_stitched_cols": {
+      "samples": 100,
+      "cer": 0.7381,
+      "exact": 0.0
+    }
+  },
+  "elapsedSeconds": 2472.0
+}

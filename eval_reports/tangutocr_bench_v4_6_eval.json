@@ -1,0 +1,208 @@
+{
+  "benchmark": "FlagRain/TangutOCR-Bench (strictly read-only, zero-leakage)",
+  "version": "4.6.0",
+  "stratified_576_raw_v4_6": {
+    "overall": {
+      "rows": 576,
+      "chars": 5193,
+      "vertical_tangut_macro_acc": 0.86,
+      "tangut_micro_acc": 0.8617,
+      "han_micro_acc": 0.8592,
+      "overall_cer": 0.146,
+      "overall_exact": 0.3802
+    },
+    "subsets": {
+      "gaowang": {
+        "rows": 80,
+        "chars": 631,
+        "tg_n": 631,
+        "tg_acc": 0.7845,
+        "han_n": 0,
+        "han_acc": null,
+        "cer": 0.2345,
+        "exact": 0.2
+      },
+      "jingang": {
+        "rows": 80,
+        "chars": 879,
+        "tg_n": 879,
+        "tg_acc": 0.9181,
+        "han_n": 0,
+        "han_acc": null,
+        "cer": 0.0842,
+        "exact": 0.55
+      },
+      "jinglu": {
+        "rows": 80,
+        "chars": 1340,
+        "tg_n": 1340,
+        "tg_acc": 0.9336,
+        "han_n": 0,
+        "han_acc": null,
+        "cer": 0.0679,
+        "exact": 0.2875
+      },
+      "luo_glossary": {
+        "rows": 80,
+        "chars": 191,
+        "tg_n": 105,
+        "tg_acc": 0.8762,
+        "han_n": 86,
+        "han_acc": 0.6977,
+        "cer": 0.2042,
+        "exact": 0.6125
+      },
+      "luo_preface": {
+        "rows": 16,
+        "chars": 248,
+        "tg_n": 248,
+        "tg_acc": 0.9315,
+        "han_n": 0,
+        "han_acc": null,
+        "cer": 0.0685,
+        "exact": 0.4375
+      },
+      "suijin741": {
+        "rows": 80,
+        "chars": 779,
+        "tg_n": 779,
+        "tg_acc": 0.7022,
+        "han_n": 0,
+        "han_acc": null,
+        "cer": 0.3196,
+        "exact": 0.0375
+      },
+      "zzz_wb": {
+        "rows": 80,
+        "chars": 197,
+        "tg_n": 119,
+        "tg_acc": 0.8739,
+        "han_n": 78,
+        "han_acc": 0.5897,
+        "cer": 0.2487,
+        "exact": 0.525
+      },
+      "zzz_typeset": {
+        "rows": 80,
+        "chars": 928,
+        "tg_n": 101,
+        "tg_acc": 0.9307,
+        "han_n": 333,
+        "han_acc": 0.964,
+        "cer": 0.0981,
+        "exact": 0.4375
+      }
+    },
+    "elapsed_seconds": 16.98,
+    "config": {
+      "max_per_subset": 80,
+      "cascade": false,
+      "use_glyph": true,
+      "use_bilm": true,
+      "use_historical": true,
+      "glyph_thresh": 0.94
+    }
+  },
+  "stratified_576_cascade_v4_6": {
+    "overall": {
+      "rows": 576,
+      "chars": 5193,
+      "vertical_tangut_macro_acc": 0.9366,
+      "tangut_micro_acc": 0.9376,
+      "han_micro_acc": 0.8913,
+      "overall_cer": 0.0815,
+      "overall_exact": 0.5677
+    },
+    "subsets": {
+      "gaowang": {
+        "rows": 80,
+        "chars": 631,
+        "tg_n": 631,
+        "tg_acc": 0.878,
+        "han_n": 0,
+        "han_acc": null,
+        "cer": 0.141,
+        "exact": 0.3625
+      },
+      "jingang": {
+        "rows": 80,
+        "chars": 879,
+        "tg_n": 879,
+        "tg_acc": 0.9636,
+        "han_n": 0,
+        "han_acc": null,
+        "cer": 0.0387,
+        "exact": 0.75
+      },
+      "jinglu": {
+        "rows": 80,
+        "chars": 1340,
+        "tg_n": 1340,
+        "tg_acc": 0.9806,
+        "han_n": 0,
+        "han_acc": null,
+        "cer": 0.0209,
+        "exact": 0.7375
+      },
+      "luo_glossary": {
+        "rows": 80,
+        "chars": 191,
+        "tg_n": 105,
+        "tg_acc": 0.9524,
+        "han_n": 86,
+        "han_acc": 0.814,
+        "cer": 0.1099,
+        "exact": 0.7875
+      },
+      "luo_preface": {
+        "rows": 16,
+        "chars": 248,
+        "tg_n": 248,
+        "tg_acc": 0.9516,
+        "han_n": 0,
+        "han_acc": null,
+        "cer": 0.0484,
+        "exact": 0.5
+      },
+      "suijin741": {
+        "rows": 80,
+        "chars": 779,
+        "tg_n": 779,
+        "tg_acc": 0.8639,
+        "han_n": 0,
+        "han_acc": null,
+        "cer": 0.1579,
+        "exact": 0.1875
+      },
+      "zzz_wb": {
+        "rows": 80,
+        "chars": 197,
+        "tg_n": 119,
+        "tg_acc": 0.9664,
+        "han_n": 78,
+        "han_acc": 0.6538,
+        "cer": 0.1675,
+        "exact": 0.675
+      },
+      "zzz_typeset": {
+        "rows": 80,
+        "chars": 928,
+        "tg_n": 101,
+        "tg_acc": 1.0,
+        "han_n": 333,
+        "han_acc": 0.967,
+        "cer": 0.0894,
+        "exact": 0.4875
+      }
+    },
+    "elapsed_seconds": 65.02,
+    "config": {
+      "max_per_subset": 80,
+      "cascade": true,
+      "use_glyph": true,
+      "use_bilm": true,
+      "use_historical": true,
+      "glyph_thresh": 0.94
+    }
+  }
+}

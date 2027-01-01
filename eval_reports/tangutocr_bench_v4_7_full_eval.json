@@ -1,0 +1,107 @@
+{
+  "overall": {
+    "rows": 8675,
+    "chars": 36875,
+    "vertical_tangut_macro_acc": 0.9257,
+    "tangut_micro_acc": 0.9321,
+    "han_micro_acc": 0.8277,
+    "overall_cer": 0.102,
+    "overall_exact": 0.7021
+  },
+  "subsets": {
+    "gaowang": {
+      "rows": 95,
+      "chars": 751,
+      "tg_n": 751,
+      "tg_acc": 0.8895,
+      "han_n": 0,
+      "han_acc": null,
+      "cer": 0.1425,
+      "exact": 0.4
+    },
+    "jingang": {
+      "rows": 329,
+      "chars": 3713,
+      "tg_n": 3713,
+      "tg_acc": 0.9663,
+      "han_n": 0,
+      "han_acc": null,
+      "cer": 0.0358,
+      "exact": 0.7568
+    },
+    "jinglu": {
+      "rows": 81,
+      "chars": 1357,
+      "tg_n": 1357,
+      "tg_acc": 0.9786,
+      "han_n": 0,
+      "han_acc": null,
+      "cer": 0.0228,
+      "exact": 0.7037
+    },
+    "luo_glossary": {
+      "rows": 2898,
+      "chars": 6966,
+      "tg_n": 3924,
+      "tg_acc": 0.9241,
+      "han_n": 3042,
+      "han_acc": 0.7232,
+      "cer": 0.1672,
+      "exact": 0.6991
+    },
+    "luo_preface": {
+      "rows": 16,
+      "chars": 248,
+      "tg_n": 248,
+      "tg_acc": 0.9476,
+      "han_n": 0,
+      "han_acc": null,
+      "cer": 0.0565,
+      "exact": 0.375
+    },
+    "suijin741": {
+      "rows": 118,
+      "chars": 1166,
+      "tg_n": 1166,
+      "tg_acc": 0.8705,
+      "han_n": 0,
+      "han_acc": null,
+      "cer": 0.1467,
+      "exact": 0.2119
+    },
+    "zzz_wb": {
+      "rows": 4053,
+      "chars": 9737,
+      "tg_n": 5477,
+      "tg_acc": 0.9036,
+      "han_n": 4260,
+      "han_acc": 0.7394,
+      "cer": 0.1732,
+      "exact": 0.6894
+    },
+    "zzz_typeset": {
+      "rows": 1085,
+      "chars": 12937,
+      "tg_n": 1534,
+      "tg_acc": 0.9954,
+      "han_n": 4728,
+      "han_acc": 0.9744,
+      "cer": 0.0352,
+      "exact": 0.8258
+    }
+  },
+  "elapsed_seconds": 392.54,
+  "config": {
+    "max_per_subset": 0,
+    "cascade": true,
+    "use_glyph": true,
+    "use_bilm": true,
+    "use_historical": true,
+    "glyph_thresh": 0.94
+  },
+  "promotion_gate": {
+    "passed": true,
+    "max_drop": 0.003,
+    "failures": []
+  }
+}
