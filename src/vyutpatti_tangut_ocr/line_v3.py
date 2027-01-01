@@ -665,20 +665,25 @@ class VyutpattiLineV3:
         char_topk = _extract_char_topk(idx2, prob2, frame_spans, text, self.charset, allowed)
         char_probs = [round(float(p), 4) for _, _, p in frame_spans]
 
-        # Drift-free character-level specialist fusion on weak vertical Tangut columns:
+        # Drift-free character-level specialist fusion on vertical Tangut columns:
         # Independently decodes `aux_line` so 1-2 frame CTC spike timing drift between
         # independently fine-tuned models never blurs spikes or shifts Stage-2 glyph crops!
+        # Covers 1-char pure-Tangut headword columns as well as multi-char columns when
+        # either mean confidence < aux_thresh or any position drops below 0.90, and caps
+        # disagreement positions <= 0.70 so Stage-2 3-view upright Glyph-v6.0 always arbitrates.
         aux_used = False
+        min_p_tg = min(char_probs) if char_probs else 1.0
         if (
             aux_line is not None
             and vertical
             and aux_thresh > 0.0
-            and mean_p < aux_thresh
-            and len(text) >= 2
+            and (mean_p < aux_thresh or min_p_tg < 0.90)
+            and len(text) >= 1
             and aux_line.img_h == self.img_h
         ):
             n_tg = sum(1 for ch in text if 0x17000 <= ord(ch) <= 0x18DFF)
-            if (not aux_tangut_only) or (n_tg >= max(2, int(len(text) * 0.7))):
+            is_tg_col = (n_tg == 1) if len(text) == 1 else (n_tg >= max(2, int(len(text) * 0.7)))
+            if (not aux_tangut_only) or is_tg_col:
                 aux_idx, aux_prob = aux_line.sess.run(None, {"image": x[None, None]})
                 aux_allow = aux_line.tangut_ids if script == "tangut" else aux_line.all_ids
                 raw_a = constrained_ctc_beam(
@@ -722,18 +727,22 @@ class VyutpattiLineV3:
                             normed = [(c, round(p / tot, 6)) for c, p in ranked]
                             new_topk.append(normed)
                             new_chars.append(normed[0][0])
-                            new_probs.append(round(w_pri * char_probs[k] + w_aux * float(a_fspans[k][2]), 4))
+                            pk_p, pk_a = float(char_probs[k]), float(a_fspans[k][2])
+                            if text[k] != a_txt[k]:
+                                new_probs.append(round(min(pk_p, pk_a, 0.70), 4))
+                            else:
+                                new_probs.append(round(w_pri * pk_p + w_aux * pk_a, 4))
                         text = "".join(new_chars)
                         char_topk = new_topk
                         char_probs = new_probs
                         mean_p = float(np.mean(char_probs)) if char_probs else mean_p
                         aux_used = True
-                    elif a_mean_p >= mean_p + 0.08:
+                    elif a_mean_p >= mean_p + 0.07:
                         a_T = int(ai2.shape[0])
                         a_ps = float(aux_line.meta.get("ctcPhaseShift", phase_shift))
                         text = a_txt
                         char_topk = a_topk
-                        char_probs = [round(float(p), 4) for _, _, p in a_fspans]
+                        char_probs = [round(min(float(p), 0.78), 4) for _, _, p in a_fspans]
                         char_spans = _refine_char_pixel_spans(
                             gray_or_ink, a_fspans, a_T, meta, vertical=vertical, phase_shift=a_ps
                         )
