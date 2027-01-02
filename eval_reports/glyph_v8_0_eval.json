@@ -1,0 +1,54 @@
+{
+  "version": "vyutpatti-glyph-v8.0-structural-dualteacher-subcenter4",
+  "architecture": "VyutpattiRadicalConvNeXt-DomainSubCenter4-Nishida34-4Corner-StrokeHist-DualTeacherKD-CursiveTTF-EMA",
+  "license": "MIT",
+  "gpu": "NVIDIA A100-SXM4-40GB",
+  "trainedAt": "2027-01-02T11:04:22Z",
+  "numChars": 6176,
+  "numRadicals": 402,
+  "temperature": 1.8,
+  "onnxFile": "vyutpatti_glyph_v3_int8.onnx",
+  "onnxInt8SizeMB": 73.49,
+  "metrics": {
+    "wb": [
+      0.9624,
+      0.9875,
+      0.9911
+    ],
+    "wb_mix_blur16": [
+      0.4554,
+      0.6627,
+      0.8081
+    ],
+    "wb_vyu_defocus16": [
+      0.5077,
+      0.7269,
+      0.8391
+    ],
+    "wb_motion_blur": [
+      0.8782,
+      0.9609,
+      0.9808
+    ],
+    "dxj": [
+      0.9928,
+      1.0,
+      1.0
+    ],
+    "vim": [
+      0.952,
+      0.9911,
+      0.9982
+    ],
+    "xjcxz": [
+      0.8573,
+      0.9424,
+      0.9669
+    ],
+    "b5116": [
+      0.6167,
+      0.8054,
+      0.9033
+    ]
+  }
+}

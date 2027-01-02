@@ -1,0 +1,70 @@
+{
+  "version": "vyutpatti-line-manuscript-v8.0",
+  "gpu": "NVIDIA A100-SXM4-40GB",
+  "onnxInt8SizeMB": 48.71,
+  "negFpr": 0.0,
+  "iiifGoldColsUsed": 549,
+  "baselineDev": {
+    "clean": {
+      "rows": 198,
+      "chars": 3112,
+      "cer": 0.0784,
+      "acc": 0.9216,
+      "exact": 0.4545
+    },
+    "mix_blur16": {
+      "rows": 120,
+      "chars": 1751,
+      "cer": 0.6893,
+      "acc": 0.3107,
+      "exact": 0.0
+    },
+    "vyu_defocus16": {
+      "rows": 120,
+      "chars": 1751,
+      "cer": 0.5688,
+      "acc": 0.4312,
+      "exact": 0.0083
+    },
+    "motion_blur": {
+      "rows": 120,
+      "chars": 1751,
+      "cer": 0.2827,
+      "acc": 0.7173,
+      "exact": 0.175
+    },
+    "composite": 0.6561
+  },
+  "bestDev": {
+    "clean": {
+      "rows": 198,
+      "chars": 3112,
+      "cer": 0.0675,
+      "acc": 0.9325,
+      "exact": 0.5505
+    },
+    "mix_blur16": {
+      "rows": 120,
+      "chars": 1751,
+      "cer": 0.526,
+      "acc": 0.474,
+      "exact": 0.025
+    },
+    "vyu_defocus16": {
+      "rows": 120,
+      "chars": 1751,
+      "cer": 0.4529,
+      "acc": 0.5471,
+      "exact": 0.0167
+    },
+    "motion_blur": {
+      "rows": 120,
+      "chars": 1751,
+      "cer": 0.1531,
+      "acc": 0.8469,
+      "exact": 0.225
+    },
+    "composite": 0.7382
+  },
+  "elapsedSeconds": 3564.1
+}

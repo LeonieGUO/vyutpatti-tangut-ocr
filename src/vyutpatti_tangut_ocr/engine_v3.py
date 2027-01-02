@@ -120,6 +120,7 @@ def run_doctor(ocr_home: Optional[Path] = None) -> int:
         ("han_glyph_v4/vyutpatti_han_glyph_v4_int8.onnx", False),
         ("bilm_v4/vyutpatti_bilm_v4_int8.onnx", False),
         ("stroke_restore_v5/vyutpatti_stroke_restore_v5.onnx", False),
+        ("stroke_restore_v5/vyutpatti_stroke_restore_lowdpi_v6.onnx", False),
     ]
     missing_core = 0
     load_errors = 0
@@ -560,11 +561,11 @@ class VyutpattiOCREngine:
                     lm_gamma=lm_gamma,
                     tta_thresh=use_tta,
                     aux_line=aux_ms,
-                    aux_thresh=0.90,
+                    aux_thresh=0.96,
                     aux_weight=0.58,
                     aux_tangut_only=True,
                     aux_han_line=aux_han,
-                    aux_han_thresh=0.94,
+                    aux_han_thresh=1.01,
                     aux_han_weight=0.60,
                     stroke_restorer=self.stroke_restore if active_line in (self.line_hist, self.line_h) else None,
                 )

@@ -101,10 +101,18 @@ def prepare_line_64_with_meta(
     """
     if gray_or_ink.dtype == np.uint8:
         g = gray_or_ink.astype(np.float32)
+        h0, w0 = g.shape
         p90 = float(np.percentile(g, 90))
-        if text_band or (robust_ink and (p90 < 215.0 or float(np.percentile(g, 50)) < 195.0)):
+        if min(h0, w0) <= 32:
+            # Low-DPI strips (<= 32 px short side): estimate paper from border/p80 instead of a
+            # wide Gaussian blur that would smear dark strokes into the background and erase ink.
+            border = np.concatenate([g[0], g[-1], g[:, 0], g[:, -1]])
+            bg = max(float(np.percentile(g, 80)), float(np.median(border)), 60.0)
+            lo = float(np.percentile(g, 1))
+            ink = (bg - g) / max(12.0, bg - lo)
+            ink = np.clip((ink - 0.12) / 0.88, 0.0, 1.0)
+        elif text_band or (robust_ink and (p90 < 215.0 or float(np.percentile(g, 50)) < 195.0)):
             # Smooth local paper background subtraction (handles both bright & aged yellowed scans)
-            h0, w0 = g.shape
             sig = max(12.0, min(h0, w0) * 0.35)
             bg = cv2.GaussianBlur(g, (0, 0), sig)
             bg = np.maximum(bg, max(p90 * 0.80, 55.0))

@@ -41,6 +41,19 @@ class TestV3CleanRoom(unittest.TestCase):
         self.assertGreater(h_img.shape[1], 128)
         self.assertEqual(h_img.shape[1] % 16, 0)
 
+    def test_prepare_line_low_dpi_preserves_blurred_ink_contrast(self):
+        # Low-DPI 18px-wide blurred vertical column: border/p80 bg must preserve strong ink
+        # rather than letting sigma=12 Gaussian blur smear dark strokes into the background.
+        col = np.full((120, 18), 235, dtype=np.uint8)
+        for y in (12, 42, 72, 98):
+            cv2.rectangle(col, (3, y), (14, y + 12), 40, -1)
+        blurred = cv2.GaussianBlur(col, (0, 0), 0.7)
+        arr, meta = prepare_line_64_with_meta(blurred, vertical=True, img_h=96, text_band=True)
+        self.assertIsNotNone(arr)
+        self.assertIsNotNone(meta)
+        self.assertGreater(float(arr.max()), 0.80)
+        self.assertGreater(float((arr > 0.35).mean()), 0.12)
+
     def test_layout_v3_vertical_right_to_left_and_horizontal_top_to_bottom(self):
         # Vertical page: 3 columns -> must be ordered right-to-left!
         vpage = np.full((320, 260), 250, dtype=np.uint8)
@@ -138,6 +151,44 @@ class TestV3CleanRoom(unittest.TestCase):
             with self.assertRaises(ImportError) as ctx:
                 VyutpattiVLMTier2("dummy")
             self.assertIn("[vlm]", str(ctx.exception))
+
+    def test_stroke_restore_dual_regime_lowdpi_routing(self):
+        from vyutpatti_tangut_ocr.stroke_restore_v5 import VyutpattiStrokeRestoreV5
+
+        class _FakeSess:
+            def __init__(self, fill_val: float):
+                self.fill_val = fill_val
+                self.calls = 0
+
+            def run(self, _out, feeds):
+                self.calls += 1
+                arr = feeds["image"]
+                return [np.full_like(arr, self.fill_val, dtype=np.float32)]
+
+        sr = object.__new__(VyutpattiStrokeRestoreV5)
+        sr.img_h = 96
+        sr.blur_cutoff = 0.52
+        sr.restore_weight = 1.0
+        sr.lowdpi_band_max = 24
+        sr.sess = _FakeSess(0.25)
+        sr.lowdpi_sess = _FakeSess(0.75)
+
+        # Smooth blurred strip triggers restoration
+        x = cv2.GaussianBlur(np.zeros((96, 64), dtype=np.float32), (0, 0), 3.0)
+        x[20:76, 16:48] = 0.8
+        x = cv2.GaussianBlur(x, (0, 0), 3.5)
+
+        out_low, used_low, _ = sr.maybe_restore(x, native_band=16, force=True)
+        self.assertTrue(used_low)
+        self.assertEqual(sr.lowdpi_sess.calls, 1)
+        self.assertEqual(sr.sess.calls, 0)
+        self.assertAlmostEqual(float(out_low.mean()), 0.75, places=4)
+
+        out_def, used_def, _ = sr.maybe_restore(x, native_band=64, force=True)
+        self.assertTrue(used_def)
+        self.assertEqual(sr.lowdpi_sess.calls, 1)
+        self.assertEqual(sr.sess.calls, 1)
+        self.assertAlmostEqual(float(out_def.mean()), 0.25, places=4)
 
 
 if __name__ == "__main__":
