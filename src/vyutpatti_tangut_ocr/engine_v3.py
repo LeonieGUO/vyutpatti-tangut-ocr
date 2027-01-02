@@ -506,8 +506,8 @@ class VyutpattiOCREngine:
         cursive_boost: float = 0.0,
         use_bilm: bool = True,
         use_historical: bool = True,
-        lm_alpha: float = 0.22,
-        lm_gamma: float = 0.75,
+        lm_alpha: float = 0.0,
+        lm_gamma: float = 1.0,
         tta_thresh: float = 0.0,
         three_view_thresh: float = 0.72,
     ) -> Dict:
