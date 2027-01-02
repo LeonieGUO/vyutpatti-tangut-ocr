@@ -1,7 +1,7 @@
-"""Vyutpatti-Tangut-OCR v6.0: Multi-Script Historical & Philological Tangut OCR Suite — Disagreement-Arbitrated Vertical Cascade (Line-Historical-V-v4.8 + Line-Manuscript-V-v4.9 + Line-Han-V-v5.0 + Line-H-v4.7) + Calligraphic Blur-Robust Glyph-v6.0 + 8-Layer 1.02M-Char BiLM-v6.1 + Grayscale-Domain StrokeRestore-v5.1 + HanGlyph-v5.0 + Classical Han 5-gram LM."""
+"""Vyutpatti-Tangut-OCR v6.1: Multi-Script Historical & Philological Tangut OCR Suite — Blind-Degradation Distilled Glyph-v7.0 (8 BabelStone Scan Fonts + Spatial Quadrant IDS + Sub-Center ArcFace + Clean-to-Blur KD) + Disagreement-Arbitrated Vertical Cascade (Line-Historical-V-v4.8 + Line-Manuscript-V-v4.9 + Line-Han-V-v5.0 + Line-H-v4.7) + 8-Layer 1.02M-Char BiLM-v6.1 + Scale-Aware Grayscale StrokeRestore-v5.1 + HanGlyph-v5.0 + Classical Han 5-gram LM."""
 from __future__ import annotations
 
-__version__ = "6.0.0"
+__version__ = "6.1.0"
 
 __all__ = [
     "__version__",

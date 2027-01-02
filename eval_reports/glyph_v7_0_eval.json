@@ -1,0 +1,54 @@
+{
+  "version": "vyutpatti-glyph-v7.0-blind-distill-spatial-subcenter",
+  "architecture": "VyutpattiRadicalConvNeXt-SubCenterArcFace-SpatialQuadIDS-CleanToBlurKD-8ScanFonts-EMA",
+  "license": "MIT",
+  "gpu": "NVIDIA L4",
+  "trainedAt": "2027-01-01T22:12:32Z",
+  "numChars": 6176,
+  "numRadicals": 402,
+  "temperature": 1.8,
+  "onnxFile": "vyutpatti_glyph_v3_int8.onnx",
+  "onnxInt8SizeMB": 73.49,
+  "metrics": {
+    "wb": [
+      0.9609,
+      0.9867,
+      0.9911
+    ],
+    "wb_mix_blur16": [
+      0.4258,
+      0.6399,
+      0.7934
+    ],
+    "wb_vyu_defocus16": [
+      0.4849,
+      0.69,
+      0.8244
+    ],
+    "wb_motion_blur": [
+      0.8465,
+      0.9454,
+      0.9771
+    ],
+    "dxj": [
+      0.9928,
+      1.0,
+      1.0
+    ],
+    "vim": [
+      0.9396,
+      0.9893,
+      0.9964
+    ],
+    "xjcxz": [
+      0.8602,
+      0.9438,
+      0.9755
+    ],
+    "b5116": [
+      0.6061,
+      0.8042,
+      0.9021
+    ]
+  }
+}

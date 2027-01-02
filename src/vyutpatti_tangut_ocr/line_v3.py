@@ -766,7 +766,7 @@ class VyutpattiLineV3:
                         char_probs = new_probs
                         mean_p = float(np.mean(char_probs)) if char_probs else mean_p
                         aux_used = True
-                    elif a_mean_p >= mean_p + 0.07:
+                    elif len(a_txt) >= len(text) and a_mean_p >= mean_p + 0.07:
                         a_T = int(ai2.shape[0])
                         a_ps = float(aux_line.meta.get("ctcPhaseShift", phase_shift))
                         text = a_txt
