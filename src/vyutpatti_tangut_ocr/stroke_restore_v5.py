@@ -76,7 +76,12 @@ class VyutpattiStrokeRestoreV5:
         so.log_severity_level = 3
         self.sess = create_cpu_session(onnx_path, so)
 
-    def restore(self, x: np.ndarray) -> np.ndarray:
+        lowdpi_name = self.meta.get("lowDpiOnnxFile", "vyutpatti_stroke_restore_lowdpi_v6.onnx")
+        lowdpi_path = model_dir / lowdpi_name
+        self.lowdpi_band_max: int = int(self.meta.get("lowDpiBandMax", 24))
+        self.lowdpi_sess = create_cpu_session(lowdpi_path, so) if lowdpi_path.exists() else None
+
+    def restore(self, x: np.ndarray, *, use_lowdpi: bool = False) -> np.ndarray:
         """Unconditionally restore a normalized `[img_h, W]` float32 ink tensor."""
         if x.ndim != 2 or x.shape[0] != self.img_h:
             return x
@@ -87,7 +92,8 @@ class VyutpattiStrokeRestoreV5:
             buf[:, :orig_w] = x
         else:
             buf = np.ascontiguousarray(x, dtype=np.float32)
-        out = self.sess.run(None, {"image": buf[None, None]})[0][0, 0, :, :orig_w]
+        sess = self.lowdpi_sess if (use_lowdpi and self.lowdpi_sess is not None) else self.sess
+        out = sess.run(None, {"image": buf[None, None]})[0][0, 0, :, :orig_w]
         if self.restore_weight < 1.0:
             w = self.restore_weight
             out = (1.0 - w) * x + w * out
@@ -104,15 +110,21 @@ class VyutpattiStrokeRestoreV5:
         """
         Restore `x` when `ink_sharpness(x)` falls below the effective cutoff (or `force=True`).
         When `native_band` indicates a genuine low-resolution source (`<= 24 px` or `<= 34 px`),
-        relax the sharpness threshold so bicubic upscaling ringing does not mask low-DPI blur.
+        relax the sharpness threshold so bicubic upscaling ringing does not mask low-DPI blur,
+        and route native low-DPI inputs (`<= lowdpi_band_max`) to the BN-free NAFNet specialist
+        when present.
         """
         rate = ink_sharpness(x)
         cutoff = self.blur_cutoff if blur_cutoff is None else float(blur_cutoff)
-        if blur_cutoff is None and native_band is not None and native_band > 0:
-            if native_band <= 24:
-                cutoff = max(cutoff, 0.72)
-            elif native_band <= 34:
-                cutoff = max(cutoff, 0.62)
+        use_lowdpi = False
+        if native_band is not None and native_band > 0:
+            if native_band <= self.lowdpi_band_max:
+                use_lowdpi = True
+            if blur_cutoff is None:
+                if native_band <= 24:
+                    cutoff = max(cutoff, 0.72)
+                elif native_band <= 34:
+                    cutoff = max(cutoff, 0.62)
         if (not force) and rate >= cutoff:
             return x, False, rate
-        return self.restore(x), True, rate
+        return self.restore(x, use_lowdpi=use_lowdpi), True, rate

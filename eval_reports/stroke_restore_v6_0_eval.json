@@ -1,0 +1,32 @@
+{
+  "version": "vyutpatti-stroke-restore-v6.0-nafnet-allblur",
+  "architecture": "VyutpattiStrokeRestoreV6NAFNet-BNFree-All4BlurRegimes-IIIFWoodblock-OCRCNNPerceptual",
+  "license": "MIT",
+  "gpu": "NVIDIA A100-SXM4-40GB",
+  "trainedAt": "2027-01-02T13:42:24Z",
+  "params": 595873,
+  "onnxFile": "vyutpatti_stroke_restore_lowdpi_v6.onnx",
+  "onnxSizeMB": 2.37,
+  "imgH": 96,
+  "blurCutoff": 0.52,
+  "restoreWeight": 1.0,
+  "eval": {
+    "mix_blur16": {
+      "feat_cos": 0.8758,
+      "l1": 0.0736
+    },
+    "defocus16": {
+      "feat_cos": 0.9231,
+      "l1": 0.04
+    },
+    "motion": {
+      "feat_cos": 0.9175,
+      "l1": 0.0391
+    },
+    "clean": {
+      "feat_cos": 0.9991,
+      "l1": 0.0027
+    },
+    "composite": 0.9055
+  }
+}

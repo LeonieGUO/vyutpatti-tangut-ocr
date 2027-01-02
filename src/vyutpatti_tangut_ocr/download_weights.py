@@ -55,6 +55,7 @@ def main() -> None:
             "line_han_v4/vyutpatti_line_han_v4_int8.onnx",
             "line_han_v4/vyutpatti_line_han_v4.json",
             "stroke_restore_v5/vyutpatti_stroke_restore_v5.onnx",
+            "stroke_restore_v5/vyutpatti_stroke_restore_lowdpi_v6.onnx",
             "stroke_restore_v5/vyutpatti_stroke_restore_v5.json",
         ])
     if args.only in ("all", "table"):
@@ -68,7 +69,7 @@ def main() -> None:
         local_dir=str(args.ocr_home),
         allow_patterns=patterns,
     )
-    print(f"Downloaded Vyutpatti-Tangut-OCR v6.0 weights -> {out}")
+    print(f"Downloaded Vyutpatti-Tangut-OCR v7.0 weights -> {out}")
 
 
 if __name__ == "__main__":
